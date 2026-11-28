@@ -33,6 +33,32 @@
       </div>
     </section>
 
+    <section id="auth-gate" class="auth-gate" hidden aria-labelledby="auth-title">
+      <div class="auth-copy">
+        <p class="eyebrow">PRIVATE WORKSPACE</p>
+        <h2 id="auth-title">Sign in to Football Intel</h2>
+        <p>Your workspace, saved research and risk records are tied to your account. Sign in to continue.</p>
+      </div>
+      <form id="auth-form" class="auth-form">
+        <label class="field-label" for="auth-display-name">Display name <span>(for new accounts)</span></label>
+        <input id="auth-display-name" class="control" maxlength="80" autocomplete="name" placeholder="Your name">
+        <label class="field-label" for="auth-email">Email address</label>
+        <input id="auth-email" class="control" type="email" maxlength="254" autocomplete="username" required>
+        <label class="field-label" for="auth-password">Password</label>
+        <input id="auth-password" class="control" type="password" minlength="12" maxlength="256" autocomplete="current-password" required>
+        <div class="auth-actions">
+          <button id="auth-login" class="primary-button" type="submit">Sign in</button>
+          <button id="auth-register" class="small-button" type="button">Create account</button>
+        </div>
+        <p id="auth-hint" class="helper">Use at least 12 characters for a new password.</p>
+        <p id="auth-error" class="auth-error" role="alert" hidden></p>
+      </form>
+    </section>
+    <div id="auth-session-bar" class="auth-session-bar" hidden>
+      <span id="auth-user-label"></span>
+      <button id="auth-logout" class="small-button" type="button">Sign out</button>
+    </div>
+
     <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
 
     <section class="workspace-grid">

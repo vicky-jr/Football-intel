@@ -7,6 +7,8 @@
   const draftsList = $("drafts-list");
   const slipList = $("slip-list");
   const resolutionResult = $("resolution-result");
+  let authConfig = { authentication_required: false, registration_enabled: false };
+  let signedInUser = null;
 
   function node(tag, className, text) {
     const element = document.createElement(tag);
@@ -29,14 +31,44 @@
     return $("slip-image").files?.[0] || null;
   }
 
+  function csrfCookie() {
+    const match = document.cookie.match(/(?:^|; )fi_csrf=([^;]*)/);
+    return match ? decodeURIComponent(match[1]) : "";
+  }
+
+  function authHeaders(headers = {}) {
+    const csrf = csrfCookie();
+    return csrf ? { ...headers, "X-CSRF-Token": csrf } : headers;
+  }
+
+  function setAuthGate(visible) {
+    $("auth-gate").hidden = !visible;
+    document.body.classList.toggle("auth-required", !!authConfig.authentication_required);
+    document.body.classList.toggle("authenticated", !!signedInUser);
+    $("auth-session-bar").hidden = !signedInUser;
+    if (signedInUser) {
+      $("auth-user-label").textContent = "Signed in as " + signedInUser.email;
+    }
+  }
+
+  function showAuthError(message) {
+    $("auth-error").hidden = !message;
+    $("auth-error").textContent = message || "";
+  }
+
   async function requestJSON(path, payload) {
     const response = await fetch(path, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      credentials: "same-origin",
+      headers: authHeaders({ "Content-Type": "application/json" }),
       body: JSON.stringify(payload)
     });
     const body = await response.json().catch(() => ({}));
     if (!response.ok) {
+      if (response.status === 401 && authConfig.authentication_required) {
+        signedInUser = null;
+        setAuthGate(true);
+      }
       const detail = typeof body.detail === "string" ? body.detail : JSON.stringify(body.detail || body);
       throw new Error(detail || ("Request failed (" + response.status + ")"));
     }
@@ -47,7 +79,8 @@
     const query = new URLSearchParams({ mode });
     const response = await fetch("/api/v1/bet-slips/submissions/image?" + query.toString(), {
       method: "POST",
-      headers: { "Content-Type": file.type },
+      credentials: "same-origin",
+      headers: authHeaders({ "Content-Type": file.type }),
       body: file
     });
     const body = await response.json().catch(() => ({}));
@@ -355,6 +388,72 @@
     }
   }
 
+  async function refreshAccount() {
+    try {
+      const configResponse = await fetch("/api/v1/auth/config", { credentials: "same-origin" });
+      authConfig = await configResponse.json();
+      if (!authConfig.authentication_required) {
+        signedInUser = null;
+        setAuthGate(false);
+        return;
+      }
+      const response = await fetch("/api/v1/auth/me", { credentials: "same-origin" });
+      if (response.ok) {
+        const body = await response.json();
+        signedInUser = body.user;
+        setAuthGate(false);
+      } else {
+        signedInUser = null;
+        setAuthGate(true);
+      }
+      $("auth-register").hidden = !authConfig.registration_enabled;
+      $("auth-display-name").parentElement.querySelector("label")?.toggleAttribute("hidden", !authConfig.registration_enabled);
+      $("auth-display-name").hidden = !authConfig.registration_enabled;
+      $("auth-hint").textContent = authConfig.registration_enabled
+        ? "New passwords must contain at least 12 characters."
+        : "Self-registration is disabled. Use an account provisioned by the service administrator.";
+    } catch (_error) {
+      // Local development may still be used without the optional account endpoint.
+      setAuthGate(false);
+    }
+  }
+
+  async function submitAuth(action) {
+    showAuthError("");
+    const email = $("auth-email").value.trim();
+    const password = $("auth-password").value;
+    const displayName = $("auth-display-name").value.trim();
+    try {
+      const body = await requestJSON("/api/v1/auth/" + action, {
+        email,
+        password,
+        display_name: displayName
+      });
+      signedInUser = body.user;
+      setAuthGate(false);
+      $("auth-password").value = "";
+      setNotice(action === "register" ? "Account created. Your private workspace is ready." : "Signed in successfully.", "success");
+    } catch (error) {
+      showAuthError(error.message || "Authentication failed.");
+    }
+  }
+
+  $("auth-form").addEventListener("submit", event => {
+    event.preventDefault();
+    submitAuth("login");
+  });
+  $("auth-register").addEventListener("click", () => submitAuth("register"));
+  $("auth-logout").addEventListener("click", async () => {
+    try {
+      await requestJSON("/api/v1/auth/logout", {});
+      signedInUser = null;
+      setAuthGate(!!authConfig.authentication_required);
+      setNotice("You have signed out.", "success");
+    } catch (error) {
+      setNotice(error.message || "Sign out failed.", "error");
+    }
+  });
+
   $("intake-button").addEventListener("click", intake);
   $("confirm-button").addEventListener("click", confirmSlip);
   $("slip-image").addEventListener("change", () => {
@@ -374,4 +473,5 @@
   });
   renderDrafts();
   renderSlip();
+  refreshAccount();
 })();
