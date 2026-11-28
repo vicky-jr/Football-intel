@@ -89,6 +89,14 @@ class PortabilityMappingRegistry:
                 CREATE INDEX IF NOT EXISTS idx_portability_mapping_lookup
                 ON portability_mappings(scope, provider_id, verification_status)
             """)
+            # SQLite UNIQUE indexes treat NULL parent IDs as distinct. Coalesce
+            # the optional parent so event/market source IDs remain truly unique.
+            db.execute("""
+                CREATE UNIQUE INDEX IF NOT EXISTS idx_portability_mapping_identity
+                ON portability_mappings(
+                    scope, provider_id, COALESCE(parent_source_id, ''), source_id
+                )
+            """)
             db.execute("""
                 CREATE TABLE IF NOT EXISTS portability_mapping_history (
                     sequence_id INTEGER PRIMARY KEY AUTOINCREMENT,
