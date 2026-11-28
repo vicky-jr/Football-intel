@@ -52,6 +52,10 @@ to predict the next independent outcome.
   event verification, market mapping, settlement comparability, market-open and freshness
   gates. The endpoint returns a portability plan only; bookmaker-specific booking-code
   decoding/encoding and live destination validation are not implemented yet.
+- **Portability identity catalogue:** persistent provider-scoped event, market and
+  selection mappings begin as candidates and require a reviewer, timestamp and HTTPS
+  evidence to become verified. Their review history is append-only. Mapping writes remain
+  internal until authenticated administration and permissions are available.
 - **Responsible-gambling controls:** configured single-stake, daily-stake, exposure,
   daily-loss, self-exclusion and cooling-off checks, plus a user-entered risk ledger.
   The ledger is not connected to bookmaker accounts.
@@ -131,6 +135,7 @@ are optional; use IDs returned by the discovery feed rather than guessing them.
 - `/api/v1/alerts`: persistent price alert rules, cooldown evaluation, enable/disable and alert history.
 - `/api/v1/bet-slips/ocr`, `/api/v1/bet-slips/reconstruct`: screenshot OCR and supplied-text reconstruction.
 - `/api/v1/bet-slips/portability-check`: canonical cross-bookmaker leg mapping with event, market, settlement and freshness gates. Proprietary booking-code decoding/encoding and live destination validation are not yet connected.
+- `/api/v1/bet-slips/mappings`, `/api/v1/bet-slips/mappings/summary`: reviewed canonical event, market and selection identity mappings used as prerequisites for safe portability.
 - `/api/v1/risk`: configured risk checks and user-entered records.
 - `/api/v1/games`: proprietary-game descriptive research.
 - `/api/v1/bookmakers/behaviour`: observable behaviour summaries.

@@ -74,6 +74,17 @@ def test_provider_capability_api_exposes_observation_based_scope(monkeypatch):
  missing = client.get("/api/v1/providers/not-seen/capabilities")
  assert missing.status_code == 404
 
+def test_portability_mapping_api_is_read_only_and_filterable():
+ response=client.get("/api/v1/bet-slips/mappings")
+ assert response.status_code==200
+ assert "mapping_counts" in response.json()["summary"]
+ summary=client.get("/api/v1/bet-slips/mappings/summary")
+ assert summary.status_code==200
+ assert summary.json()["verified_mapping_total"]==0
+ invalid=client.get("/api/v1/bet-slips/mappings?scope=unknown")
+ assert invalid.status_code==422
+
+
 def test_bet_slip_portability_api_is_explicit_about_code_generation():
  leg={"canonical_event_id":"event-1","sport":"football","canonical_market_id":"match_result",
  "selection_key":"home","market_period":"full_time","line":None}

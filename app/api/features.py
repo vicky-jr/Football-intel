@@ -18,6 +18,7 @@ from app.services.analyst_workspace import AnalystWorkspaceStore
 from app.services.backtesting import chronological_split, evaluate_forecasts
 from app.services.bet_slip import reconstruct_bet_slip
 from app.services.bet_slip_portability import plan_bookmaker_portability
+from app.services.portability_mappings import PortabilityMappingRegistry
 from app.services.ocr import TesseractBetSlipOCR
 from app.services.bookmaker_intelligence import summarize_bookmaker_behaviour
 from app.services.confidence import assess_evidence_confidence
@@ -35,6 +36,7 @@ results_store = HistoricalResultsStore(DB_PATH)
 risk_ledger = RiskLedger(DB_PATH)
 alert_store = AlertStore(DB_PATH)
 settlement_rule_registry = PersistentSettlementRuleRegistry(DB_PATH)
+portability_mapping_registry = PortabilityMappingRegistry(DB_PATH)
 
 router = APIRouter(prefix="/api/v1", tags=["extended-intelligence"])
 
@@ -222,6 +224,31 @@ def bet_slip_reconstruction(payload: dict[str, Any]):
         )
     except (KeyError, ValueError) as exc:
         raise _bad_request(ValueError(str(exc))) from exc
+
+
+@router.get("/bet-slips/mappings")
+def list_bet_slip_portability_mappings(
+    scope: str | None = Query(default=None),
+    provider_id: str | None = Query(default=None),
+    verification_status: str | None = Query(default=None),
+    limit: int = Query(default=500, ge=1, le=5000),
+):
+    """List canonical event/market/selection mappings; review writes stay internal."""
+    try:
+        return {
+            "mappings": portability_mapping_registry.list_mappings(
+                scope=scope, provider_id=provider_id,
+                verification_status=verification_status, limit=limit,
+            ),
+            "summary": portability_mapping_registry.summary(),
+        }
+    except ValueError as exc:
+        raise _bad_request(exc) from exc
+
+
+@router.get("/bet-slips/mappings/summary")
+def bet_slip_portability_mapping_summary():
+    return portability_mapping_registry.summary()
 
 
 @router.post("/bet-slips/portability-check")
