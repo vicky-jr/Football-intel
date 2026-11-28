@@ -108,14 +108,17 @@ def login_account(payload: dict[str, Any], request: Request, response: Response)
         normalized = auth_store.normalize_email(email)
     except ValueError:
         normalized = str(email or "").strip().casefold()[:254]
-    rate_key = _rate_key(request, normalized, "login")
-    if auth_store.is_rate_limited(rate_key):
+    account_rate_key = _rate_key(request, normalized, "login-account")
+    address_rate_key = _rate_key(request, "all-accounts", "login-address")
+    if auth_store.is_rate_limited(account_rate_key) or auth_store.is_rate_limited(address_rate_key):
         raise HTTPException(status_code=429, detail="too_many_login_attempts")
     user = auth_store.authenticate_password(email, password)
     if user is None:
-        auth_store.record_failed_attempt(rate_key)
+        auth_store.record_failed_attempt(account_rate_key)
+        auth_store.record_failed_attempt(address_rate_key)
         raise HTTPException(status_code=401, detail="invalid_email_or_password")
-    auth_store.clear_attempts(rate_key)
+    auth_store.clear_attempts(account_rate_key)
+    auth_store.clear_attempts(address_rate_key)
     session = auth_store.create_session(user["user_id"])
     _set_session_cookies(response, session)
     return {"status": "authenticated", "user": user, "expires_at": session["expires_at"]}
