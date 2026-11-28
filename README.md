@@ -155,7 +155,7 @@ are optional; use IDs returned by the discovery feed rather than guessing them.
 - `/api/v1/bet-slips/ocr`, `/api/v1/bet-slips/reconstruct`: screenshot OCR and supplied-text reconstruction.
 - `/api/v1/bet-slips/submissions/text`, `/api/v1/bet-slips/submissions/image`: mode-aware intake using `my_selections`, `ai_predictions` or `improve_selections`; image intake currently provides OCR and a source fingerprint only.
 - `/api/v1/bet-slips/booking-code-adapters`, `/api/v1/bet-slips/booking-code-adapters/conversion-readiness`: reviewed adapter capabilities and decoder/encoder readiness; no real adapters are registered yet.
-- `/api/v1/bet-slips/convert-booking-code`: experimental end-to-end conversion orchestrator; currently blocked until source and destination adapters are registered. Do not expose publicly before authentication and privacy controls.
+- `/api/v1/bet-slips/convert-booking-code`: experimental end-to-end conversion orchestrator; disabled by default via `FOOTBALL_INTEL_ENABLE_BOOKING_CODE_CONVERSION=true` and only suitable behind authenticated/authorised access controls. It remains blocked until source and destination adapters are registered.
 - `/api/v1/bet-slips/portability-check`: canonical cross-bookmaker leg mapping against explicitly supplied offers.
 - `/api/v1/bet-slips/portability-check-stored`: destination discovery from stored observations, using verified bookmaker source links, verified event/market/selection mappings and uniquely matched verified settlement profiles. Prices are historical snapshots, not guaranteed live quotes.
 - `/api/v1/bet-slips/mappings`, `/api/v1/bet-slips/mappings/summary`: reviewed canonical event, market and selection identity mappings used as prerequisites for safe portability.
@@ -181,6 +181,8 @@ Before deployment it needs authentication, role-based access control, tenant iso
 secret management, rate limiting, audit trails, privacy/retention controls, backups,
 monitoring and security review. Analyst workspace and user-entered risk records are
 currently local storage foundations, not secure account services.
+
+The booking-code conversion route is disabled unless explicitly enabled with `FOOTBALL_INTEL_ENABLE_BOOKING_CODE_CONVERSION=true`; only enable it behind authenticated and authorised access controls, rate limits and privacy protections.
 
 Push notifications, deployed specialist AI models,
 an immutable model registry, walk-forward training pipelines, live bookmaker adapters

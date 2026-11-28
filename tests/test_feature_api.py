@@ -182,7 +182,20 @@ def test_booking_code_adapter_api_starts_empty_and_blocks_conversion_readiness()
  assert "verified_source_decoder_unavailable" in readiness.json()["blockers"]
  assert "verified_destination_encoder_unavailable" in readiness.json()["blockers"]
 
-def test_booking_code_conversion_endpoint_blocks_without_registered_adapters_and_does_not_echo_code():
+def test_booking_code_conversion_endpoint_is_disabled_by_default_and_does_not_echo_code(monkeypatch):
+ monkeypatch.delenv("FOOTBALL_INTEL_ENABLE_BOOKING_CODE_CONVERSION", raising=False)
+ secret_code = "DO-NOT-ECHO-THIS-SOURCE-CODE"
+ response = client.post("/api/v1/bet-slips/convert-booking-code", json={
+     "source_operator_id": "source-operator",
+     "destination_operator_id": "destination-operator",
+     "source_booking_code": secret_code,
+ })
+ assert response.status_code == 503
+ assert secret_code not in response.text
+
+
+def test_enabled_booking_code_endpoint_still_blocks_without_real_adapters(monkeypatch):
+ monkeypatch.setenv("FOOTBALL_INTEL_ENABLE_BOOKING_CODE_CONVERSION", "true")
  secret_code = "DO-NOT-ECHO-THIS-SOURCE-CODE"
  response = client.post("/api/v1/bet-slips/convert-booking-code", json={
      "source_operator_id": "source-operator",
@@ -195,7 +208,8 @@ def test_booking_code_conversion_endpoint_blocks_without_registered_adapters_and
  assert response.json()["booking_code_generation"]["destination_booking_code"] is None
 
 
-def test_booking_code_conversion_endpoint_validates_source_code_and_snapshot_window():
+def test_booking_code_conversion_enabled_endpoint_validates_source_code_and_snapshot_window(monkeypatch):
+ monkeypatch.setenv("FOOTBALL_INTEL_ENABLE_BOOKING_CODE_CONVERSION", "true")
  response = client.post("/api/v1/bet-slips/convert-booking-code", json={
      "source_operator_id": "source-operator",
      "destination_operator_id": "destination-operator",

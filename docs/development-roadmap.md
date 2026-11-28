@@ -57,7 +57,7 @@
 - Add secure image intake and a supported OCR service.
 - Implement event/market resolution for parsed slip lines and manual correction.
 - Implement and independently test the first permitted bookmaker-specific code decoder and encoder from official format/API documentation.
-- Implement authenticated API access, private handling and audit/retention controls before exposing the conversion route.
+- Implement authenticated API access, private handling and audit/retention controls before enabling the conversion route in any public deployment.
 - Connect the first real adapters to verified canonical leg resolution, destination offer/settlement checks and authorised destination-code validation.
 - Select one permitted proprietary-game pilot with published rules and versioned results.
 - Add sample-size aware distribution tests and complete provably-fair verification where

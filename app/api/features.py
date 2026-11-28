@@ -246,9 +246,14 @@ def bet_slip_reconstruction(payload: dict[str, Any]):
 def convert_bookmaker_booking_code(payload: dict[str, Any]):
     """Convert a source code only when reviewed adapters and every identity/offer gate pass.
 
-    Do not expose this experimental endpoint publicly until API authentication,
-    authorisation, quotas and privacy controls are deployed.
+    This route is disabled unless explicitly enabled by an operator behind authenticated
+    access control, authorisation, quotas and privacy protections.
     """
+    if os.getenv("FOOTBALL_INTEL_ENABLE_BOOKING_CODE_CONVERSION", "false").strip().casefold() != "true":
+        raise HTTPException(
+            status_code=503,
+            detail="Booking-code conversion is disabled. Enable it only behind authenticated and authorised access controls.",
+        )
     try:
         source_operator_id = payload["source_operator_id"]
         destination_operator_id = payload["destination_operator_id"]
