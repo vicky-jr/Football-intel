@@ -114,3 +114,118 @@ def test_selection_review_reports_missing_snapshot_and_invalid_ids(tmp_path):
             store=store, provider_id="", source_event_id="event-1",
             source_market_id="market-1", source_selection_id="home",
         )
+
+
+def test_confirmation_rechecks_latest_snapshot_then_requires_verified_mapping(tmp_path):
+    from app.services.selection_review import confirm_stored_market_selection
+
+    store = _store_with_snapshot(tmp_path)
+    class VerifiedRegistry:
+        def resolve_native_leg(self, **kwargs):
+            assert kwargs["provider_id"] == "feed-a"
+            assert kwargs["source_book_id"] if "source_book_id" in kwargs else True
+            return {
+                "status": "resolved",
+                "mapping_status": "verified",
+                "mapping_ids": {"event": "event-map", "market": "market-map", "selection": "selection-map"},
+                "canonical_leg": {
+                    "canonical_event_id": "canonical-event",
+                    "sport": "football",
+                    "canonical_market_id": "match_result",
+                    "selection_key": "home",
+                    "market_period": "90min",
+                    "line": None,
+                },
+            }
+    result = confirm_stored_market_selection(
+        store=store, mapping_registry=VerifiedRegistry(),
+        provider_id="feed-a", source_event_id="event-1",
+        source_market_id="market-1", source_selection_id="home",
+        source_book_id="book-1", user_confirmed=True, now=NOW,
+    )
+    assert result["status"] == "ready_for_destination_offer_check"
+    assert result["canonical_leg"]["canonical_event_id"] == "canonical-event"
+    assert result["booking_code_generation"]["destination_booking_code"] is None
+
+
+def test_confirmation_never_resolves_unconfirmed_or_stale_selection(tmp_path):
+    import pytest
+    from app.services.selection_review import confirm_stored_market_selection
+
+    class UnusedRegistry:
+        def resolve_native_leg(self, **kwargs):
+            raise AssertionError("blocked selections must not reach mapping resolution")
+
+    fresh = _store_with_snapshot(tmp_path)
+    pending = confirm_stored_market_selection(
+        store=fresh, mapping_registry=UnusedRegistry(),
+        provider_id="feed-a", source_event_id="event-1",
+        source_market_id="market-1", source_selection_id="home",
+        source_book_id="book-1", user_confirmed=False, now=NOW,
+    )
+    assert pending["status"] == "awaiting_user_confirmation"
+
+    stale = _store_with_snapshot(tmp_path, captured="2026-11-28T16:00:00+00:00")
+    blocked = confirm_stored_market_selection(
+        store=stale, mapping_registry=UnusedRegistry(),
+        provider_id="feed-a", source_event_id="event-1",
+        source_market_id="market-1", source_selection_id="home",
+        source_book_id="book-1", user_confirmed=True, now=NOW,
+    )
+    assert blocked["status"] == "blocked_latest_snapshot_recheck"
+    assert blocked["canonical_leg"] is None
+
+    with pytest.raises(ValueError):
+        confirm_stored_market_selection(
+            store=fresh, mapping_registry=UnusedRegistry(),
+            provider_id="feed-a", source_event_id="event-1",
+            source_market_id="market-1", source_selection_id="home",
+            source_book_id="", user_confirmed=True, now=NOW,
+        )
+
+
+def test_preview_rejects_future_or_malformed_snapshot_timestamps(tmp_path):
+    from app.providers.base import ProviderEvent, ProviderMarket, ProviderSelection
+    from app.services.market_inventory import EventMarketSnapshot
+    from app.services.sqlite_store import SQLiteMarketStore
+    from app.services.selection_review import preview_stored_market_selection
+
+    for suffix, captured in [
+        ("future", "2026-11-28T18:01:00+00:00"),
+        ("malformed", "not-a-timestamp"),
+    ]:
+        store = SQLiteMarketStore(tmp_path / f"{suffix}.sqlite3")
+        scan_id = f"scan-{suffix}"
+        store.start_scan(scan_id, "feed-a", "2026-11-28", "prematch", "2026-11-28T18:00:00+00:00")
+        store.record_event(ProviderEvent(
+            "feed-a", "event-1", "football", "League", "Arsenal v Chelsea",
+            "2026-11-28T20:00:00Z", "scheduled",
+        ), "2026-11-28T18:00:00+00:00")
+        market = ProviderMarket(
+            provider="feed-a", source_event_id="event-1", source_market_id="market-1",
+            name="Match Result", period="90min", line=None, status="active",
+            selections=[ProviderSelection("home", "Arsenal", 1.8)],
+            source_book_id="book-1", source_book_name="Example Book",
+        )
+        try:
+            captured_dt = datetime.fromisoformat(captured)
+        except ValueError:
+            captured_dt = NOW
+        store.record_snapshot(EventMarketSnapshot(
+            "feed-a", "event-1", captured_dt, (market,),
+        ), scan_id)
+        if suffix == "malformed":
+            # The DB accepts source timestamps as text; replace the stored value with malformed evidence.
+            with store._connection() as connection:
+                connection.execute(
+                    "UPDATE market_snapshots SET captured_at = ? WHERE scan_id = ?",
+                    (captured, scan_id),
+                )
+        preview = preview_stored_market_selection(
+            store=store, provider_id="feed-a", source_event_id="event-1",
+            source_market_id="market-1", source_selection_id="home",
+            source_book_id="book-1", now=NOW,
+        )
+        assert preview["status"] == "selection_found_with_restrictions"
+        assert preview["selection"]["selectable_for_next_step"] is False
+        assert preview["selection"]["snapshot_freshness"] in {"future_timestamp", "unknown"}

@@ -319,3 +319,49 @@ def test_fixture_search_api_rejects_invalid_event_query():
      "event_description": " ",
  })
  assert response.status_code == 422
+
+
+def test_confirm_stored_fixture_selection_api_requires_fresh_evidence_and_explicit_confirmation(monkeypatch):
+  from datetime import datetime, timezone
+
+  class FakeStore:
+   def snapshots_for_event(self, provider, event_id, limit=1):
+    return [{
+     "scan_id": "api-review-scan",
+     "captured_at": datetime.now(timezone.utc).isoformat(),
+     "markets": [{
+      "source_market_id": "market-1", "source_book_id": "book-1",
+      "source_book_name": "Example Book", "name": "Match Result",
+      "period": "90min", "line": None, "status": "active",
+      "selections": [{"source_selection_id": "home", "name": "Arsenal", "odds_decimal": 1.85}],
+     }],
+    }]
+   def event_sport(self, provider, event_id):
+    return "football"
+  class VerifiedRegistry:
+   def resolve_native_leg(self, **kwargs):
+    return {"status": "resolved", "mapping_status": "verified", "canonical_leg": {
+     "canonical_event_id": "canonical-event", "sport": "football",
+     "canonical_market_id": "match_result", "selection_key": "home",
+     "market_period": "90min", "line": None,
+    }}
+  monkeypatch.setattr("app.api.features.market_snapshot_store", FakeStore())
+  monkeypatch.setattr("app.api.features.portability_mapping_registry", VerifiedRegistry())
+  payload = {
+   "provider_id": "feed-a", "source_event_id": "event-1",
+   "source_market_id": "market-1", "source_selection_id": "home",
+   "source_book_id": "book-1", "user_confirmed": True,
+  }
+  response = client.post("/api/v1/bet-slips/fixtures/confirm-selection", json=payload)
+  assert response.status_code == 200
+  assert response.json()["status"] == "ready_for_destination_offer_check"
+  assert response.json()["booking_code_generation"]["destination_booking_code"] is None
+
+
+def test_confirm_stored_fixture_selection_api_rejects_missing_bookmaker_id():
+  response = client.post("/api/v1/bet-slips/fixtures/confirm-selection", json={
+   "provider_id": "feed-a", "source_event_id": "event-1",
+   "source_market_id": "market-1", "source_selection_id": "home",
+   "user_confirmed": True,
+  })
+  assert response.status_code == 422

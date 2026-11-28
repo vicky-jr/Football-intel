@@ -55,7 +55,7 @@
 
 ### 5. Bet-slip and proprietary games
 - Add secure image intake and a supported OCR service.
-- Build interactive event/market search, disambiguation and manual correction UI for parsed slip drafts, with live rechecks before slip construction.
+- [x] Build the read-only fixture market/selection review API and explicit confirmation path with latest-snapshot rechecks and verified mapping gates.\n- Build the authenticated interactive event/market search, disambiguation and manual correction UI for parsed slip drafts, with authorised live rechecks before slip construction.
 - Review and approve external-provider terms, privacy, pricing and supported-country scope before activating any third-party booking-code calls.
 - Obtain a provider API key through the provider dashboard and configure it as a server-side secret; never commit it or send it in chat.
 - Implement and independently test the first permitted bookmaker-specific code decoder and encoder from official format/API documentation.

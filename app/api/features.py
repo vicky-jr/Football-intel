@@ -21,7 +21,10 @@ from app.services.bet_slip import reconstruct_bet_slip
 from app.services.bet_slip_submission import create_submission_envelope, create_text_submission
 from app.services.selection_drafts import parse_selection_drafts, resolve_confirmed_native_selections
 from app.services.fixture_discovery import search_stored_fixture_candidates
-from app.services.selection_review import preview_stored_market_selection
+from app.services.selection_review import (
+    confirm_stored_market_selection,
+    preview_stored_market_selection,
+)
 from app.services.booking_code_adapters import BookingCodeAdapterRegistry
 from app.services.booking_code_conversion import convert_booking_code
 from app.services.manage_bet_codes import ManageBetCodesClient, ManageBetCodesError
@@ -464,6 +467,25 @@ def review_stored_fixture_selection(payload: dict[str, Any]):
             source_market_id=payload["source_market_id"],
             source_selection_id=payload["source_selection_id"],
             source_book_id=payload.get("source_book_id"),
+            max_snapshot_age_seconds=payload.get("max_snapshot_age_seconds", 900),
+        )
+    except (KeyError, TypeError, ValueError) as exc:
+        raise _bad_request(ValueError(str(exc))) from exc
+
+
+@router.post("/bet-slips/fixtures/confirm-selection")
+def confirm_stored_fixture_selection(payload: dict[str, Any]):
+    """Recheck and resolve one exact fresh selection after explicit user confirmation."""
+    try:
+        return confirm_stored_market_selection(
+            store=market_snapshot_store,
+            mapping_registry=portability_mapping_registry,
+            provider_id=payload["provider_id"],
+            source_event_id=payload["source_event_id"],
+            source_market_id=payload["source_market_id"],
+            source_selection_id=payload["source_selection_id"],
+            source_book_id=payload["source_book_id"],
+            user_confirmed=payload.get("user_confirmed", False),
             max_snapshot_age_seconds=payload.get("max_snapshot_age_seconds", 900),
         )
     except (KeyError, TypeError, ValueError) as exc:
