@@ -147,7 +147,7 @@ def test_provider_health_api_reports_observed_health_and_unknown_provider(monkey
  assert invalid.status_code == 422
 
 def test_mode_aware_text_submission_api_preserves_user_note_and_stops_before_code_generation():
- source = "Arsenal win @ 1.80\\nunclear second pick"
+ source = "Arsenal win @ 1.80\nunclear second pick"
  result = client.post("/api/v1/bet-slips/submissions/text", json={
      "text": source,
      "mode": "my_selections",
