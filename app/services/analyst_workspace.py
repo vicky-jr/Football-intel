@@ -48,6 +48,15 @@ class AnalystWorkspaceStore:
     def list_projects(self,owner_id:str)->list[dict[str,Any]]:
         with self._connection() as db:rows=db.execute("SELECT * FROM analyst_projects WHERE owner_id=? ORDER BY created_at DESC",(owner_id,)).fetchall()
         return [dict(x) for x in rows]
+    def project_owner(self, project_id: str) -> str | None:
+        """Return the owning account ID, or None when the project does not exist."""
+        with self._connection() as db:
+            row = db.execute(
+                "SELECT owner_id FROM analyst_projects WHERE project_id = ?",
+                (project_id,),
+            ).fetchone()
+        return row["owner_id"] if row else None
+
     def add_note(self,project_id:str,title:str,body:str,evidence_ids:list[str]|None=None)->dict[str,Any]:
         if not title.strip() or not body.strip():raise ValueError("note title and body are required")
         nid=str(uuid.uuid4())

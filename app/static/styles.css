@@ -132,3 +132,30 @@ code { color: #b9eee8; background: #102b30; padding: 2px 5px; border-radius: 4px
   .slip-actions { align-items: stretch; flex-direction: column; }
   .footnote { flex-direction: column; gap: 8px; }
 }
+
+
+/* Account gate */
+.auth-gate {
+  display: grid;
+  grid-template-columns: minmax(0, .9fr) minmax(280px, 1.1fr);
+  gap: 28px;
+  align-items: center;
+  margin: 0 0 20px;
+  padding: 24px;
+  border: 1px solid #31505f;
+  border-radius: 18px;
+  background: linear-gradient(135deg, #112536, #101a2a 70%);
+}
+.auth-copy h2 { font-size: 24px; margin: 0 0 9px; }
+.auth-copy p:last-child { max-width: 390px; color: var(--muted); font-size: 12px; line-height: 1.65; }
+.auth-form { display: grid; gap: 7px; }
+.auth-form .field-label { margin: 5px 0 0; }
+.auth-form .field-label span { color: var(--dim); font-weight: 400; }
+.auth-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 9px; }
+.auth-error { color: #ffc2c2; font-size: 11px; line-height: 1.5; margin: 3px 0; }
+.auth-session-bar { display: flex; justify-content: flex-end; align-items: center; gap: 14px; margin: -12px 0 18px; color: var(--muted); font-size: 10px; }
+body.auth-required:not(.authenticated) .workspace-grid,
+body.auth-required:not(.authenticated) .slip-panel { opacity: .28; pointer-events: none; user-select: none; }
+@media (max-width: 720px) {
+  .auth-gate { grid-template-columns: 1fr; padding: 18px; gap: 8px; }
+}
