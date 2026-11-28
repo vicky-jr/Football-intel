@@ -414,6 +414,7 @@ def confirm_stored_market_selections(
     for index, mapped in enumerate(mapping_legs):
         reviewed[index]["mapping_status"] = mapped.get("mapping_status")
         reviewed[index]["status"] = mapped.get("status", "resolution_failed")
+        reviewed[index]["canonical_leg"] = mapped.get("canonical_leg")
     resolved = (
         resolution.get("status") == "ready_for_destination_offer_check"
         and isinstance(resolution.get("canonical_legs"), list)
