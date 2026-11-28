@@ -22,6 +22,8 @@
 - [x] Observable bookmaker behaviour summaries.
 - [x] Local analyst projects, evidence-linked notes and watchlists.
 - [x] Python 3.11/3.12 automated test suite.
+- [x] PBKDF2 password hashing, opaque revocable sessions, CSRF protection, login throttling and authentication middleware foundation.
+- [x] Server-derived owner identity and account-level isolation for workspace, alert and risk-ledger routes.
 
 ## Next build priorities
 
@@ -68,7 +70,8 @@
   the provider publishes all required inputs and algorithms.
 
 ### 6. Product security and delivery
-- Add authentication, RBAC, tenant isolation, secrets management and audit trails.
+- Complete identity lifecycle: email verification, password reset, MFA, administrator provisioning/RBAC, account deletion and session-management UI.
+- Add central security-event audit trails, account recovery protections, abuse detection, secrets management and independent security review.
 - Move production data to PostgreSQL with migrations, backups and retention.
 - Add monitoring, incident response, API quotas and privacy controls.
 - Build the analyst workspace UI and notification preferences.

@@ -15,7 +15,6 @@ from app.security import (
 )
 from app.services.auth_store import (
     AccountAlreadyExistsError,
-    AuthRateLimitError,
     AuthStore,
 )
 
@@ -81,21 +80,23 @@ def auth_configuration():
 def register_account(payload: dict[str, Any], request: Request, response: Response):
     if not REGISTRATION_ENABLED:
         raise HTTPException(status_code=403, detail="self_registration_disabled")
+    rate_key = _rate_key(request, "registration", "register")
+    if auth_store.is_rate_limited(rate_key):
+        raise HTTPException(status_code=429, detail="too_many_registration_attempts")
     try:
         email = auth_store.normalize_email(payload.get("email"))
         password = payload.get("password")
         display_name = payload.get("display_name", "")
-        rate_key = _rate_key(request, "registration", "register")
-        if auth_store.is_rate_limited(rate_key):
-            raise HTTPException(status_code=429, detail="too_many_registration_attempts")
         user = auth_store.register_user(email, password, display_name)
         session = auth_store.create_session(user["user_id"])
         auth_store.clear_attempts(rate_key)
         _set_session_cookies(response, session)
         return {"status": "registered", "user": user, "expires_at": session["expires_at"]}
     except AccountAlreadyExistsError as exc:
+        auth_store.record_failed_attempt(rate_key)
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     except (TypeError, ValueError) as exc:
+        auth_store.record_failed_attempt(rate_key)
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 

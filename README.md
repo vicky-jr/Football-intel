@@ -109,6 +109,16 @@ See [the complete capability notes](docs/feature-suite.md), [market taxonomy](do
 [settlement rules](docs/settlement-rules.md), [data quality](docs/data-quality.md) and
 [the development roadmap](docs/development-roadmap.md).
 
+## Account security foundation
+
+The API now includes a local account and session foundation. Passwords are stored as salted PBKDF2-HMAC-SHA256 hashes (600,000 iterations by default); raw passwords and session tokens are not stored. Sessions use opaque random cookies whose hashes are persisted, expire after 12 hours, and can be revoked. The session cookie is HttpOnly and SameSite=Strict; a separate CSRF cookie is bound to the server-side session and checked against the request header for state-changing API calls when authentication is enforced. Login attempts and registration attempts are rate-limited using hashed identifiers. Authenticated workspace, alert and risk-ledger operations use the server-side account ID rather than trusting client-supplied owner IDs.
+
+To enforce authentication, set `FOOTBALL_INTEL_ENV=production` or `FOOTBALL_INTEL_REQUIRE_AUTH=true`. Production mode requires authentication by default and enables Secure cookies by default; serve it only over HTTPS. Registration is disabled by default in production and can be enabled with `FOOTBALL_INTEL_REGISTRATION_ENABLED=true` only where suitable account-verification and abuse controls exist. Local development defaults to authentication not being required so the API can be explored without a login.
+
+This is an authentication foundation, not a complete identity platform or a public-production security certification. Email verification, password recovery, MFA, administrator provisioning/roles, account deletion, security-event alerting and a formal security review are still required before an internet-facing multi-user launch. When authentication is not required in local development, legacy owner-id parameters remain available for development compatibility; they are overridden by the authenticated account whenever a valid session is present.
+
+Auth endpoints: `/api/v1/auth/config`, `/api/v1/auth/register`, `/api/v1/auth/login`, `/api/v1/auth/me` and `/api/v1/auth/logout`.
+
 ## Browser workspace
 
 Start the API locally, then open `http://localhost:8000/app` for the initial bet-slip review workspace. It supports written notes and PNG/JPEG/WebP OCR intake, fixture candidate search against locally stored snapshots, exact bookmaker-market-selection review, individual confirmation and all-or-nothing multi-leg mapping resolution. It does not place bets or generate booking codes. AI prediction and AI-assisted selection improvement are shown as not yet available until validated models and their evidence pipelines are implemented. The current workspace is a local engineering MVP; authentication, private multi-user submission history and production deployment are not yet enabled.
@@ -176,6 +186,7 @@ are optional; use IDs returned by the discovery feed rather than guessing them.
 - `/api/v1/alerts`: persistent price alert rules, cooldown evaluation, enable/disable and alert history.
 - `/api/v1/bet-slips/ocr`, `/api/v1/bet-slips/reconstruct`: screenshot OCR and supplied-text reconstruction.
 - `/api/v1/bet-slips/submissions/selection-drafts`: parse explicit `event | market | selection | odds [| period]` rows into reviewable drafts; ambiguous lines are retained for correction.
+- `/api/v1/auth/*`: account configuration, registration, login, current-session introspection and logout; enforce production authentication with `FOOTBALL_INTEL_ENV=production`.
 - `/api/v1/bet-slips/fixtures/search`: search stored provider fixture/market evidence and rank candidates; all candidates require explicit user confirmation.
 - `/api/v1/bet-slips/fixtures/review-selection`: re-read the latest stored snapshot for one exact provider-native market/selection/bookmaker identity and return a freshness/status-gated preview.
 - `/api/v1/bet-slips/fixtures/confirm-selection`: recheck the latest snapshot and require explicit confirmation plus verified native identity mappings before returning one canonical leg.
