@@ -33,7 +33,6 @@ def _set_session_cookies(response: Response, session: dict[str, Any]) -> None:
         SESSION_COOKIE_NAME,
         session["session_token"],
         max_age=SESSION_MAX_AGE_SECONDS,
-        expires=SESSION_MAX_AGE_SECONDS,
         path="/",
         secure=COOKIE_SECURE,
         httponly=True,
