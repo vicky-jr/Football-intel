@@ -71,14 +71,14 @@
         </select>
 
         <label class="field-label" for="source-text">Written slip or selection notes</label>
-        <textarea id="source-text" class="control note-input" rows="8" placeholder="Arsenal vs Chelsea | Match Result | Arsenal | 1.80 | 90min&#10;Liverpool vs Everton | Over/Under 2.5 | Over 2.5 | 1.95 | 90min"></textarea>
+        <textarea id="source-text" class="control note-input" rows="8" maxlength="100000" placeholder="Arsenal vs Chelsea | Match Result | Arsenal | 1.80 | 90min&#10;Liverpool vs Everton | Over/Under 2.5 | Over 2.5 | 1.95 | 90min"></textarea>
         <p class="helper">For structured review, use one selection per line: <code>event | market | selection | decimal odds | period</code>. Anything unclear stays unresolved for correction.</p>
 
         <div class="or-divider"><span>OR UPLOAD A SLIP IMAGE</span></div>
         <label class="upload-box" for="slip-image">
           <span class="upload-icon">↑</span>
           <strong>Choose a screenshot or photo</strong>
-          <small>PNG, JPG or WebP · processed for OCR, not stored by this endpoint</small>
+          <small>PNG, JPG or WebP · up to 8 MB · OCR only, not stored</small>
           <input id="slip-image" type="file" accept="image/png,image/jpeg,image/webp">
           <span id="file-name" class="file-name">No image selected</span>
         </label>

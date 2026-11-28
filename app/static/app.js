@@ -70,6 +70,14 @@
     const mode = workflowMode();
     const text = $("source-text").value.trim();
     const file = selectedFile();
+    if (file && file.size > 8 * 1024 * 1024) {
+      setNotice("Choose an image no larger than 8 MB.", "error");
+      return;
+    }
+    if (file && !["image/png", "image/jpeg", "image/webp"].includes(file.type)) {
+      setNotice("Use a PNG, JPEG or WebP image.", "error");
+      return;
+    }
     if (!text && !file) {
       setNotice("Paste your selections or choose a slip image first.", "error");
       return;
