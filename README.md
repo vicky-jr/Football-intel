@@ -53,6 +53,10 @@ to predict the next independent outcome.
   endpoint currently performs OCR only; it does not visually identify fixtures or make
   predictions. These are intake foundations, not deployed AI analysis or durable user
   submission history.
+- **Booking-code adapter governance:** a bookmaker-specific decoder/encoder protocol and
+  verification-gated capability registry are defined. The registry starts empty and
+  requires reviewed format evidence plus confirmed authorisation before exposing any
+  decode/encode capability. No generic decoder or real bookmaker adapter is registered.
 - **Cross-bookmaker bet-slip portability foundation:** canonical legs can be checked against
   destination offers using exact event, market, selection, period and line identity, plus
   event verification, market mapping, settlement comparability, market-open and freshness
@@ -145,6 +149,7 @@ are optional; use IDs returned by the discovery feed rather than guessing them.
 - `/api/v1/alerts`: persistent price alert rules, cooldown evaluation, enable/disable and alert history.
 - `/api/v1/bet-slips/ocr`, `/api/v1/bet-slips/reconstruct`: screenshot OCR and supplied-text reconstruction.
 - `/api/v1/bet-slips/submissions/text`, `/api/v1/bet-slips/submissions/image`: mode-aware intake using `my_selections`, `ai_predictions` or `improve_selections`; image intake currently provides OCR and a source fingerprint only.
+- `/api/v1/bet-slips/booking-code-adapters`, `/api/v1/bet-slips/booking-code-adapters/conversion-readiness`: reviewed adapter capabilities and decoder/encoder readiness; no real adapters are registered yet.
 - `/api/v1/bet-slips/portability-check`: canonical cross-bookmaker leg mapping against explicitly supplied offers.
 - `/api/v1/bet-slips/portability-check-stored`: destination discovery from stored observations, using verified bookmaker source links, verified event/market/selection mappings and uniquely matched verified settlement profiles. Prices are historical snapshots, not guaranteed live quotes.
 - `/api/v1/bet-slips/mappings`, `/api/v1/bet-slips/mappings/summary`: reviewed canonical event, market and selection identity mappings used as prerequisites for safe portability.

@@ -167,3 +167,17 @@ def test_mode_aware_text_submission_rejects_unknown_mode():
      "mode": "guess_for_me",
  })
  assert response.status_code == 422
+
+def test_booking_code_adapter_api_starts_empty_and_blocks_conversion_readiness():
+ report = client.get("/api/v1/bet-slips/booking-code-adapters")
+ assert report.status_code == 200
+ assert report.json()["registered_operator_count"] == 0
+ assert report.json()["public_registration_enabled"] is False
+ readiness = client.post("/api/v1/bet-slips/booking-code-adapters/conversion-readiness", json={
+     "source_operator_id": "operator-a",
+     "destination_operator_id": "operator-b",
+ })
+ assert readiness.status_code == 200
+ assert readiness.json()["status"] == "blocked"
+ assert "verified_source_decoder_unavailable" in readiness.json()["blockers"]
+ assert "verified_destination_encoder_unavailable" in readiness.json()["blockers"]

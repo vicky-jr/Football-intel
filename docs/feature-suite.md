@@ -77,6 +77,20 @@ image quality checks, multilingual tuning, malware scanning for any future persi
 uploads, explicit consent UX, secure evidence retention, event/market resolution and
 bookmaker-specific bet-slip semantics. OCR text is not semantic verification.
 
+## Booking-code adapter governance
+
+Implemented foundation: a bookmaker-specific decoder/encoder protocol and internal
+capability registry keyed by stable operator ID. An adapter is not exposed for use unless
+its format registration and integration authorisation have both been reviewed, with
+HTTPS evidence, a timezone-aware review timestamp and reviewer ID. The public API is
+read-only and reports registry capabilities/readiness; registration is internal.
+
+Remaining: obtain each bookmaker's permitted format/API specification, implement and
+independently test a real decoder and encoder, resolve decoded provider-native legs only
+through verified canonical mappings, run destination offer and settlement checks, and
+validate generated codes using an authorised bookmaker-specific workflow. The registry
+is in-memory and empty by default; no bookmaker code is decoded or generated today.
+
 ## 7. Responsible-gambling and exposure management
 
 Implemented: configurable single-stake, daily-stake, open-exposure and daily-loss limits,

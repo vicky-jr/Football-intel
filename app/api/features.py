@@ -18,6 +18,7 @@ from app.services.analyst_workspace import AnalystWorkspaceStore
 from app.services.backtesting import chronological_split, evaluate_forecasts
 from app.services.bet_slip import reconstruct_bet_slip
 from app.services.bet_slip_submission import create_submission_envelope, create_text_submission
+from app.services.booking_code_adapters import BookingCodeAdapterRegistry
 from app.services.bet_slip_portability import plan_bookmaker_portability
 from app.services.portability_mappings import PortabilityMappingRegistry
 from app.services.stored_portability import build_verified_stored_destination_offers
@@ -41,6 +42,7 @@ risk_ledger = RiskLedger(DB_PATH)
 alert_store = AlertStore(DB_PATH)
 settlement_rule_registry = PersistentSettlementRuleRegistry(DB_PATH)
 portability_mapping_registry = PortabilityMappingRegistry(DB_PATH)
+booking_code_adapter_registry = BookingCodeAdapterRegistry()
 market_snapshot_store = SQLiteMarketStore(DB_PATH)
 
 router = APIRouter(prefix="/api/v1", tags=["extended-intelligence"])
@@ -61,6 +63,7 @@ def feature_catalogue():
             "persisted threshold alert rules, cooldowns and alert history",
             "optional Tesseract screenshot OCR and OCR-text bet-slip reconstruction",
             "mode-aware text/image submission intake with source fingerprints and conservative interpretation envelopes",
+            "bookmaker-specific booking-code decoder/encoder contract with verification-gated capability registry",
             "canonical bet-slip portability planning with event, market, settlement and freshness gates",
             "stored destination-offer discovery using verified bookmaker, event, market and selection mappings",
             "persistent versioned settlement-rule profiles",
@@ -79,7 +82,7 @@ def feature_catalogue():
             "deployed specialist models or LLM agents",
             "notification delivery and persisted alert preferences",
             "user authentication and tenant isolation",
-            "bookmaker-specific booking-code decoding/encoding and live destination validation",
+            "real bookmaker-specific booking-code decoders/encoders, verified format specifications and live destination validation",
         ],
     }
 
@@ -234,6 +237,25 @@ def bet_slip_reconstruction(payload: dict[str, Any]):
     except (KeyError, ValueError) as exc:
         raise _bad_request(ValueError(str(exc))) from exc
 
+
+
+
+@router.get("/bet-slips/booking-code-adapters")
+def list_booking_code_adapters():
+    """Report internally registered, reviewed bookmaker-specific code capabilities."""
+    return booking_code_adapter_registry.summary()
+
+
+@router.post("/bet-slips/booking-code-adapters/conversion-readiness")
+def booking_code_conversion_readiness(payload: dict[str, Any]):
+    """Check decoder/encoder prerequisites without accepting or exposing a booking code."""
+    try:
+        return booking_code_adapter_registry.conversion_readiness(
+            source_operator_id=payload["source_operator_id"],
+            destination_operator_id=payload["destination_operator_id"],
+        )
+    except (KeyError, TypeError, ValueError) as exc:
+        raise _bad_request(ValueError(str(exc))) from exc
 
 
 @router.post("/bet-slips/submissions/text")

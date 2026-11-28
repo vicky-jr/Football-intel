@@ -56,6 +56,8 @@
 ### 5. Bet-slip and proprietary games
 - Add secure image intake and a supported OCR service.
 - Implement event/market resolution for parsed slip lines and manual correction.
+- Implement and independently test the first permitted bookmaker-specific code decoder and encoder from official format/API documentation.
+- Connect decoding to verified canonical leg resolution, destination offer/settlement checks and destination-code validation.
 - Select one permitted proprietary-game pilot with published rules and versioned results.
 - Add sample-size aware distribution tests and complete provably-fair verification where
   the provider publishes all required inputs and algorithms.
