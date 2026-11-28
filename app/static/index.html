@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b1220">
+  <title>Football Intel — Slip Review</title>
+  <link rel="stylesheet" href="/static/styles.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/app" aria-label="Football Intel home">
+      <span class="brand-mark">FI</span>
+      <span><strong>FOOTBALL INTEL</strong><small>Evidence before decisions</small></span>
+    </a>
+    <nav aria-label="Main navigation">
+      <a class="active" href="/app">Slip review</a>
+      <a href="/docs">API reference</a>
+    </nav>
+  </header>
+
+  <main class="page">
+    <section class="hero">
+      <div>
+        <p class="eyebrow">BET-SLIP WORKSPACE · EARLY ACCESS</p>
+        <h1>Review every selection.<br><span>Trust only verified evidence.</span></h1>
+        <p class="hero-copy">Bring a written slip or screenshot. Match each selection to the right event, bookmaker, market and price before constructing a complete slip.</p>
+      </div>
+      <div class="safety-card">
+        <span class="pulse"></span>
+        <div><strong>Review mode</strong><small>No bookmaker account access. No bet placement.</small></div>
+      </div>
+    </section>
+
+    <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
+
+    <section class="workspace-grid">
+      <section class="panel intake-panel">
+        <div class="section-heading"><span class="step">01</span><div><h2>Bring your selections</h2><p>Choose what you want Football Intel to do with your material.</p></div></div>
+
+        <fieldset class="mode-picker">
+          <legend>Workflow</legend>
+          <label class="mode-option">
+            <input type="radio" name="mode" value="my_selections" checked>
+            <span><strong>My selections</strong><small>Reconstruct a slip you already chose</small></span>
+          </label>
+          <label class="mode-option">
+            <input type="radio" name="mode" value="improve_selections">
+            <span><strong>Improve my selections</strong><small>Prepare your original picks for later analysis</small></span>
+          </label>
+          <label class="mode-option disabled">
+            <input type="radio" name="mode" value="ai_predictions">
+            <span><strong>AI predictions</strong><small>Image-based fixture recognition and validated prediction models are still being built</small></span>
+          </label>
+        </fieldset>
+
+        <label class="field-label" for="sport">Sport</label>
+        <select id="sport" class="control">
+          <option value="football">Football</option>
+          <option value="basketball">Basketball</option>
+          <option value="tennis">Tennis</option>
+          <option value="cricket">Cricket</option>
+          <option value="baseball">Baseball</option>
+          <option value="ice hockey">Ice hockey</option>
+          <option value="rugby">Rugby</option>
+          <option value="volleyball">Volleyball</option>
+          <option value="combat sports">Combat sports</option>
+          <option value="motorsport">Motorsport</option>
+          <option value="">Other / decide from evidence</option>
+        </select>
+
+        <label class="field-label" for="source-text">Written slip or selection notes</label>
+        <textarea id="source-text" class="control note-input" rows="8" maxlength="100000" placeholder="Arsenal vs Chelsea | Match Result | Arsenal | 1.80 | 90min&#10;Liverpool vs Everton | Over/Under 2.5 | Over 2.5 | 1.95 | 90min"></textarea>
+        <p class="helper">For structured review, use one selection per line: <code>event | market | selection | decimal odds | period</code>. Anything unclear stays unresolved for correction.</p>
+
+        <div class="or-divider"><span>OR UPLOAD A SLIP IMAGE</span></div>
+        <label class="upload-box" for="slip-image">
+          <span class="upload-icon">↑</span>
+          <strong>Choose a screenshot or photo</strong>
+          <small>PNG, JPG or WebP · up to 8 MB · OCR only, not stored</small>
+          <input id="slip-image" type="file" accept="image/png,image/jpeg,image/webp">
+          <span id="file-name" class="file-name">No image selected</span>
+        </label>
+        <button id="intake-button" class="primary-button full-width">Read and prepare selections</button>
+        <p class="privacy-note">The current service does not retain your uploaded image or create a saved user submission history. Keep your original slip.</p>
+      </section>
+
+      <section class="panel review-panel">
+        <div class="section-heading"><span class="step">02</span><div><h2>Resolve the fixtures</h2><p>Pick the exact event and the bookmaker's native market and selection.</p></div></div>
+        <div id="drafts-empty" class="empty-state">
+          <div class="empty-symbol">◎</div>
+          <strong>Your selections will appear here</strong>
+          <p>Submit a note or image to begin. Each line must be matched against stored event evidence.</p>
+        </div>
+        <div id="drafts-list" class="drafts-list"></div>
+      </section>
+    </section>
+
+    <section class="panel slip-panel">
+      <div class="section-heading"><span class="step">03</span><div><h2>Your reviewed slip</h2><p>Confirm every leg. One blocked or unconfirmed selection blocks the entire slip.</p></div></div>
+      <div id="slip-empty" class="empty-state compact">
+        <strong>No selections added yet</strong>
+        <p>Choose an exact selection from the fixture evidence above.</p>
+      </div>
+      <div id="slip-list" class="slip-list"></div>
+      <div class="slip-actions">
+        <span id="slip-count" class="slip-count">0 selections</span>
+        <button id="confirm-button" class="primary-button" disabled>Confirm complete slip</button>
+      </div>
+      <div id="resolution-result" class="resolution-result" hidden></div>
+    </section>
+
+    <footer class="footnote">
+      <p><strong>What this workspace does not claim:</strong> stored odds are not guaranteed live prices; a matched fixture is not automatically a verified canonical event; a resolved slip is not a bookmaker booking code. Destination compatibility and a bookmaker-specific encoder must pass separate verification.</p>
+      <span>Football Intel · Research workspace</span>
+    </footer>
+  </main>
+</body>
+</html>

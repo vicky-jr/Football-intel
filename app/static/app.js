@@ -1,0 +1,377 @@
+(() => {
+  "use strict";
+
+  const state = { drafts: [], slip: [], submission: null, busy: false };
+  const $ = (id) => document.getElementById(id);
+  const notice = $("notice");
+  const draftsList = $("drafts-list");
+  const slipList = $("slip-list");
+  const resolutionResult = $("resolution-result");
+
+  function node(tag, className, text) {
+    const element = document.createElement(tag);
+    if (className) element.className = className;
+    if (text !== undefined && text !== null) element.textContent = String(text);
+    return element;
+  }
+
+  function setNotice(message, kind = "") {
+    notice.hidden = !message;
+    notice.className = "notice" + (kind ? " " + kind : "");
+    notice.textContent = message || "";
+  }
+
+  function workflowMode() {
+    return document.querySelector('input[name="mode"]:checked')?.value || "my_selections";
+  }
+
+  function selectedFile() {
+    return $("slip-image").files?.[0] || null;
+  }
+
+  async function requestJSON(path, payload) {
+    const response = await fetch(path, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    });
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const detail = typeof body.detail === "string" ? body.detail : JSON.stringify(body.detail || body);
+      throw new Error(detail || ("Request failed (" + response.status + ")"));
+    }
+    return body;
+  }
+
+  async function submitImage(file, mode) {
+    const query = new URLSearchParams({ mode });
+    const response = await fetch("/api/v1/bet-slips/submissions/image?" + query.toString(), {
+      method: "POST",
+      headers: { "Content-Type": file.type },
+      body: file
+    });
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const detail = typeof body.detail === "string" ? body.detail : JSON.stringify(body.detail || body);
+      throw new Error(detail || ("Image intake failed (" + response.status + ")"));
+    }
+    return body;
+  }
+
+  function setBusy(busy) {
+    state.busy = busy;
+    $("intake-button").disabled = busy;
+    $("intake-button").textContent = busy ? "Processing…" : "Read and prepare selections";
+    $("confirm-button").disabled = busy || state.slip.length === 0 || !state.slip.every(leg => leg.user_confirmed);
+  }
+
+  async function intake() {
+    if (state.busy) return;
+    const mode = workflowMode();
+    const text = $("source-text").value.trim();
+    const file = selectedFile();
+    if (file && file.size > 8 * 1024 * 1024) {
+      setNotice("Choose an image no larger than 8 MB.", "error");
+      return;
+    }
+    if (file && !["image/png", "image/jpeg", "image/webp"].includes(file.type)) {
+      setNotice("Use a PNG, JPEG or WebP image.", "error");
+      return;
+    }
+    if (!text && !file) {
+      setNotice("Paste your selections or choose a slip image first.", "error");
+      return;
+    }
+    setBusy(true);
+    setNotice("Reading the source material…");
+    state.drafts = [];
+    state.slip = [];
+    state.submission = null;
+    resolutionResult.hidden = true;
+    renderDrafts();
+    renderSlip();
+    try {
+      const envelope = file
+        ? await submitImage(file, mode)
+        : await requestJSON("/api/v1/bet-slips/submissions/text", { text, mode });
+      state.submission = envelope;
+      const extracted = envelope?.source_evidence?.extracted_text || "";
+      if (mode === "ai_predictions") {
+        const recon = envelope?.reconstruction || {};
+        const result = $("drafts-empty");
+        draftsList.replaceChildren();
+        result.hidden = true;
+        const card = node("article", "draft-card");
+        card.append(node("h3", "", "AI prediction intake received"));
+        card.append(node("p", "subtext", "The source was fingerprinted and its text was extracted. Automated visual fixture recognition, evidence-backed prediction models and generated picks are not deployed yet."));
+        if (extracted) {
+          const pre = node("pre", "resolution-result");
+          pre.textContent = extracted;
+          card.append(pre);
+        }
+        card.append(node("p", "subtext", "No prediction or selection has been generated. This is source intake only."));
+        draftsList.append(card);
+        setNotice("Source intake complete. AI prediction analysis is not available yet.", "success");
+        return;
+      }
+      const parsed = await requestJSON("/api/v1/bet-slips/submissions/selection-drafts", {
+        extracted_text: extracted || text,
+        submission_id: envelope.submission_id,
+        mode
+      });
+      state.drafts = parsed.drafts || [];
+      state.unresolved = parsed.unresolved_lines || [];
+      renderDrafts();
+      const modeNote = mode === "improve_selections"
+        ? "Original selections prepared. AI alternatives and strength assessments are not being generated yet."
+        : "Selections prepared. Every fixture and market still needs to be matched and confirmed.";
+      setNotice(parsed.draft_count + " structured selection(s) found. " + modeNote, "success");
+    } catch (error) {
+      setNotice(error.message || "The submission could not be processed.", "error");
+    } finally {
+      setBusy(false);
+      $("confirm-button").disabled = state.slip.length === 0 || !state.slip.every(leg => leg.user_confirmed);
+    }
+  }
+
+  function renderDrafts() {
+    draftsList.replaceChildren();
+    $("drafts-empty").hidden = state.drafts.length > 0 || (state.unresolved || []).length > 0;
+    state.drafts.forEach((draft, index) => {
+      const card = node("article", "draft-card");
+      const title = node("h3", "", draft.event_description);
+      card.append(title);
+      const meta = node("div", "draft-meta");
+      meta.append(node("span", "meta-chip", draft.market_description));
+      meta.append(node("span", "meta-chip", draft.selection_description));
+      meta.append(node("span", "meta-chip", "User odds: " + draft.odds_decimal));
+      card.append(meta);
+      if (draft.period_description) card.append(node("p", "subtext", "Period: " + draft.period_description));
+      const find = node("button", "small-button", draft.searching ? "Searching…" : "Find fixture and markets");
+      find.type = "button";
+      find.disabled = !!draft.searching;
+      find.addEventListener("click", () => searchFixtures(index));
+      card.append(find);
+      if (draft.searchResult) {
+        const candidates = node("div", "candidate-list");
+        if (!draft.searchResult.candidates?.length) {
+          candidates.append(node("p", "subtext", "No matching event with stored market snapshots was found. This search does not invent missing fixtures."));
+        } else {
+          draft.searchResult.candidates.forEach(candidate => candidates.append(renderCandidate(candidate, index)));
+        }
+        card.append(candidates);
+      }
+      draftsList.append(card);
+    });
+    (state.unresolved || []).forEach(line => {
+      const card = node("article", "draft-card");
+      card.append(node("h3", "", "Needs correction · line " + line.source_line_number));
+      card.append(node("p", "subtext", line.raw_text));
+      card.append(node("p", "subtext", line.reason));
+      draftsList.append(card);
+    });
+  }
+
+  async function searchFixtures(index) {
+    const draft = state.drafts[index];
+    if (!draft || draft.searching) return;
+    draft.searching = true;
+    renderDrafts();
+    try {
+      draft.searchResult = await requestJSON("/api/v1/bet-slips/fixtures/search", {
+        event_description: draft.event_description,
+        sport: $("sport").value || null,
+        limit: 8,
+        minimum_score: 0.35,
+        max_snapshot_age_seconds: 900
+      });
+    } catch (error) {
+      draft.searchError = error.message;
+    } finally {
+      draft.searching = false;
+      renderDrafts();
+      if (draft.searchError) setNotice(draft.searchError, "error");
+    }
+  }
+
+  function renderCandidate(candidate, draftIndex) {
+    const card = node("article", "candidate-card");
+    const top = node("div", "candidate-top");
+    const event = candidate.event || {};
+    const name = node("h4", "", event.name || (event.home || "Unknown") + " vs " + (event.away || "Unknown"));
+    top.append(name);
+    top.append(node("span", "score", Math.round((candidate.match_score || 0) * 100) + "% match"));
+    card.append(top);
+    const evidence = candidate.market_evidence || {};
+    card.append(node("p", "subtext", [event.competition, event.start_time, event.provider, "Snapshot: " + (evidence.freshness || "unknown")].filter(Boolean).join(" · ")));
+    const markets = node("div", "market-list");
+    (evidence.markets || []).forEach(market => {
+      const marketCard = node("div", "market-card");
+      const marketTitle = node("div", "market-title");
+      const marketLabel = [market.name, market.period, market.line !== null && market.line !== undefined ? "line " + market.line : null].filter(Boolean).join(" · ");
+      marketTitle.append(node("h5", "", marketLabel || "Unlabelled market"));
+      marketTitle.append(node("span", "subtext", market.source_book_name || market.source_book_id || "Unknown bookmaker"));
+      marketCard.append(marketTitle);
+      const selectionRows = node("div", "selection-list");
+      (market.selections || []).forEach(selection => {
+        const row = node("div", "selection-row");
+        const detail = node("div");
+        detail.append(node("strong", "", selection.name || "Unnamed selection"));
+        detail.append(node("small", "", "Native selection ID: " + (selection.source_selection_id || "unavailable")));
+        row.append(detail);
+        const actionArea = node("div");
+        actionArea.append(node("span", "odds", selection.odds_decimal ?? "—"));
+        const add = node("button", "small-button", "Review + add");
+        add.type = "button";
+        const validIds = event.provider && event.source_event_id && market.source_market_id && market.source_book_id && selection.source_selection_id;
+        add.disabled = !validIds;
+        add.title = validIds ? "Recheck the latest stored snapshot before adding" : "Provider-native event, market, bookmaker and selection IDs are required";
+        add.addEventListener("click", () => addSelection(candidate, market, selection, draftIndex));
+        actionArea.append(add);
+        row.append(actionArea);
+        selectionRows.append(row);
+      });
+      marketCard.append(selectionRows);
+      markets.append(marketCard);
+    });
+    if (!markets.childElementCount) markets.append(node("p", "subtext", "No market observations were stored for this candidate."));
+    card.append(markets);
+    return card;
+  }
+
+  async function addSelection(candidate, market, selection, draftIndex) {
+    const event = candidate.event;
+    const identity = [event.provider, event.source_event_id, market.source_book_id, market.source_market_id, selection.source_selection_id].join("|");
+    if (state.slip.some(leg => leg.identity === identity)) {
+      setNotice("That exact selection is already in the slip.", "error");
+      return;
+    }
+    setNotice("Rechecking the latest stored market snapshot…");
+    try {
+      const preview = await requestJSON("/api/v1/bet-slips/fixtures/review-selection", {
+        provider_id: event.provider,
+        source_event_id: event.source_event_id,
+        source_market_id: market.source_market_id,
+        source_selection_id: selection.source_selection_id,
+        source_book_id: market.source_book_id,
+        max_snapshot_age_seconds: 900
+      });
+      if (preview.status !== "selection_review_ready") {
+        setNotice("This selection cannot be added: " + (preview.status || "review blocked") + ". Refresh the provider data or choose another market.", "error");
+        return;
+      }
+      state.slip.push({
+        identity,
+        provider_id: event.provider,
+        source_event_id: event.source_event_id,
+        source_book_id: market.source_book_id,
+        source_market_id: market.source_market_id,
+        source_selection_id: selection.source_selection_id,
+        event_name: event.name,
+        market_name: market.name,
+        selection_name: selection.name,
+        odds_decimal: preview.selection.odds_decimal,
+        bookmaker_name: preview.selection.source_book_name,
+        captured_at: preview.selection.snapshot_captured_at,
+        user_confirmed: false,
+        draft_index: draftIndex
+      });
+      renderSlip();
+      setNotice("Selection added after a latest-snapshot recheck. Confirm it below when the event, market, bookmaker and price are correct.", "success");
+    } catch (error) {
+      setNotice(error.message || "Could not review this selection.", "error");
+    }
+  }
+
+  function renderSlip() {
+    slipList.replaceChildren();
+    $("slip-empty").hidden = state.slip.length > 0;
+    $("slip-count").textContent = state.slip.length + (state.slip.length === 1 ? " selection" : " selections");
+    state.slip.forEach((leg, index) => {
+      const card = node("article", "slip-leg");
+      const main = node("div", "slip-leg-main");
+      main.append(node("h3", "", leg.event_name || (leg.provider_id + " · " + leg.source_event_id)));
+      main.append(node("p", "", [leg.bookmaker_name || leg.source_book_id, leg.market_name, leg.selection_name, "Odds " + (leg.odds_decimal ?? "unknown")].join(" · ")));
+      main.append(node("p", "subtext", "Observed: " + (leg.captured_at || "timestamp unavailable") + " · " + leg.provider_id));
+      card.append(main);
+      const controls = node("div", "slip-leg-controls");
+      const label = node("label", "confirm-check");
+      const checkbox = node("input");
+      checkbox.type = "checkbox";
+      checkbox.checked = leg.user_confirmed;
+      checkbox.addEventListener("change", () => {
+        leg.user_confirmed = checkbox.checked;
+        $("confirm-button").disabled = state.slip.length === 0 || !state.slip.every(item => item.user_confirmed);
+      });
+      label.append(checkbox, document.createTextNode("I confirm"));
+      controls.append(label);
+      const remove = node("button", "remove-button", "Remove");
+      remove.type = "button";
+      remove.addEventListener("click", () => {
+        state.slip.splice(index, 1);
+        renderSlip();
+      });
+      controls.append(remove);
+      card.append(controls);
+      slipList.append(card);
+    });
+    $("confirm-button").disabled = state.busy || state.slip.length === 0 || !state.slip.every(leg => leg.user_confirmed);
+  }
+
+  async function confirmSlip() {
+    if (state.busy || !state.slip.length || !state.slip.every(leg => leg.user_confirmed)) return;
+    setBusy(true);
+    setNotice("Rechecking every leg and verified mapping before resolving the complete slip…");
+    resolutionResult.hidden = true;
+    try {
+      const result = await requestJSON("/api/v1/bet-slips/fixtures/confirm-selections", {
+        max_snapshot_age_seconds: 900,
+        selections: state.slip.map(leg => ({
+          provider_id: leg.provider_id,
+          source_event_id: leg.source_event_id,
+          source_book_id: leg.source_book_id,
+          source_market_id: leg.source_market_id,
+          source_selection_id: leg.source_selection_id,
+          user_confirmed: leg.user_confirmed
+        }))
+      });
+      resolutionResult.hidden = false;
+      resolutionResult.replaceChildren();
+      resolutionResult.append(node("h3", "", "Slip resolution: " + result.status));
+      resolutionResult.append(node("p", "", result.next_step || "Review the returned status."));
+      const pre = node("pre");
+      pre.textContent = JSON.stringify(result, null, 2);
+      resolutionResult.append(pre);
+      if (result.status === "ready_for_destination_offer_check") {
+        setNotice("All legs resolved through verified mappings. The canonical slip is ready for destination-offer checks; no booking code has been generated.", "success");
+      } else {
+        setNotice("The complete slip is not ready. Review the blocked leg or mapping result below; partial canonical slips are not returned.", "error");
+      }
+    } catch (error) {
+      setNotice(error.message || "Could not confirm the complete slip.", "error");
+    } finally {
+      setBusy(false);
+      renderSlip();
+    }
+  }
+
+  $("intake-button").addEventListener("click", intake);
+  $("confirm-button").addEventListener("click", confirmSlip);
+  $("slip-image").addEventListener("change", () => {
+    $("file-name").textContent = selectedFile()?.name || "No image selected";
+  });
+  document.querySelectorAll('input[name="mode"]').forEach(input => {
+    input.addEventListener("change", () => {
+      const mode = workflowMode();
+      if (mode === "ai_predictions") {
+        setNotice("AI prediction intake can capture source text, but visual fixture recognition and validated prediction models are not yet deployed.", "");
+      } else if (mode === "improve_selections") {
+        setNotice("Your original selections can be prepared for review. AI-generated alternatives and strength scoring are still under development.", "");
+      } else {
+        setNotice("", "");
+      }
+    });
+  });
+  renderDrafts();
+  renderSlip();
+})();

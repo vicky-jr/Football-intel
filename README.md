@@ -109,6 +109,10 @@ See [the complete capability notes](docs/feature-suite.md), [market taxonomy](do
 [settlement rules](docs/settlement-rules.md), [data quality](docs/data-quality.md) and
 [the development roadmap](docs/development-roadmap.md).
 
+## Browser workspace
+
+Start the API locally, then open `http://localhost:8000/app` for the initial bet-slip review workspace. It supports written notes and PNG/JPEG/WebP OCR intake, fixture candidate search against locally stored snapshots, exact bookmaker-market-selection review, individual confirmation and all-or-nothing multi-leg mapping resolution. It does not place bets or generate booking codes. AI prediction and AI-assisted selection improvement are shown as not yet available until validated models and their evidence pipelines are implemented. The current workspace is a local engineering MVP; authentication, private multi-user submission history and production deployment are not yet enabled.
+
 ## Running locally
 
 Python 3.11 or 3.12 is exercised in CI.
@@ -120,7 +124,7 @@ python -m pip install -r requirements.txt
 uvicorn app.main:app --reload
 ```
 
-Open `/docs` for the interactive API reference. Screenshot OCR uses Pillow and pytesseract,
+Open `/app` for the browser workspace and `/docs` for the interactive API reference. Screenshot OCR uses Pillow and pytesseract,
   and also requires the Tesseract executable and suitable language data to be installed on the host.
   The default SQLite database is
 `data/football_intel.sqlite3`. Set `FOOTBALL_INTEL_DB_PATH` to choose another path.
