@@ -58,6 +58,7 @@ to predict the next independent outcome.
   kickoff similarity, and returns source IDs, available market/selection IDs, odds evidence
   and snapshot freshness. Every candidate requires user confirmation; the search is not a
   global live fixture catalogue and never invents missing events.
+- **Fixture selection review:** a read-only endpoint accepts exact provider event, market, selection and (when needed) bookmaker IDs, reloads the newest stored snapshot, checks quote age, market state and odds shape, and returns an explicit review preview. It never silently confirms a pick or creates canonical mappings; stale, suspended and ambiguous offers are restricted.
 - **Selection-draft review:** a strict pipe-delimited note parser turns explicit
   `event | market | selection | odds [| period]` rows into unconfirmed drafts. Free-form
   lines are retained as unresolved rather than guessed. A separate all-or-nothing endpoint
@@ -172,6 +173,7 @@ are optional; use IDs returned by the discovery feed rather than guessing them.
 - `/api/v1/bet-slips/ocr`, `/api/v1/bet-slips/reconstruct`: screenshot OCR and supplied-text reconstruction.
 - `/api/v1/bet-slips/submissions/selection-drafts`: parse explicit `event | market | selection | odds [| period]` rows into reviewable drafts; ambiguous lines are retained for correction.
 - `/api/v1/bet-slips/fixtures/search`: search stored provider fixture/market evidence and rank candidates; all candidates require explicit user confirmation.
+- `/api/v1/bet-slips/fixtures/review-selection`: re-read the latest stored snapshot for one exact provider-native market/selection/bookmaker identity and return a freshness/status-gated preview; it does not confirm or map the selection.
 - `/api/v1/bet-slips/selections/resolve-confirmed`: resolve user-confirmed provider event/market/selection IDs only through verified mappings; canonical legs are returned only when every selection resolves.
 - `/api/v1/bet-slips/submissions/text`, `/api/v1/bet-slips/submissions/image`: mode-aware intake using `my_selections`, `ai_predictions` or `improve_selections`; image intake currently provides OCR and a source fingerprint only.
 - `/api/v1/bet-slips/booking-code-adapters`, `/api/v1/bet-slips/booking-code-adapters/conversion-readiness`: reviewed adapter capabilities and decoder/encoder readiness; no real adapters are registered yet.
