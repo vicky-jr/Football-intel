@@ -62,6 +62,12 @@ to predict the next independent outcome.
   verification-gated capability registry are defined. The registry starts empty and
   requires reviewed format evidence plus confirmed authorisation before exposing any
   decode/encode capability. No generic decoder or real bookmaker adapter is registered.
+- **Optional external code-conversion provider:** an HTTP client for the documented
+  Manage Bet Codes `POST /v1/convert` API is implemented with TLS, API-key header,
+  idempotency keys, strict full-slip/load-back verification, response sanitisation and
+  no local source-code persistence. It is disabled by default, requires an internal access
+  token and explicit per-request consent, and can incur 2 provider API credits per
+  successful target. It is a third-party service, not an official bookmaker API.
 - **Cross-bookmaker bet-slip portability foundation:** canonical legs can be checked against
   destination offers using exact event, market, selection, period and line identity, plus
   event verification, market mapping, settlement comparability, market-open and freshness
@@ -155,7 +161,8 @@ are optional; use IDs returned by the discovery feed rather than guessing them.
 - `/api/v1/bet-slips/ocr`, `/api/v1/bet-slips/reconstruct`: screenshot OCR and supplied-text reconstruction.
 - `/api/v1/bet-slips/submissions/text`, `/api/v1/bet-slips/submissions/image`: mode-aware intake using `my_selections`, `ai_predictions` or `improve_selections`; image intake currently provides OCR and a source fingerprint only.
 - `/api/v1/bet-slips/booking-code-adapters`, `/api/v1/bet-slips/booking-code-adapters/conversion-readiness`: reviewed adapter capabilities and decoder/encoder readiness; no real adapters are registered yet.
-- `/api/v1/bet-slips/convert-booking-code`: experimental end-to-end conversion orchestrator; disabled by default via `FOOTBALL_INTEL_ENABLE_BOOKING_CODE_CONVERSION=true` and only suitable behind authenticated/authorised access controls. It remains blocked until source and destination adapters are registered.
+- `/api/v1/bet-slips/convert-booking-code`: experimental end-to-end native conversion orchestrator; disabled by default and blocked until source and destination adapters are registered.
+- `/api/v1/bet-slips/convert-via-third-party`: optional Manage Bet Codes conversion route, disabled by default; requires `FOOTBALL_INTEL_ENABLE_MANAGE_BET_CODES=true`, `FOOTBALL_INTEL_MANAGE_BET_CODES_ACCESS_TOKEN`, `MANAGE_BET_CODES_API_KEY`, and per-request `allow_third_party_processing=true` consent.
 - `/api/v1/bet-slips/portability-check`: canonical cross-bookmaker leg mapping against explicitly supplied offers.
 - `/api/v1/bet-slips/portability-check-stored`: destination discovery from stored observations, using verified bookmaker source links, verified event/market/selection mappings and uniquely matched verified settlement profiles. Prices are historical snapshots, not guaranteed live quotes.
 - `/api/v1/bet-slips/mappings`, `/api/v1/bet-slips/mappings/summary`: reviewed canonical event, market and selection identity mappings used as prerequisites for safe portability.
@@ -182,7 +189,7 @@ secret management, rate limiting, audit trails, privacy/retention controls, back
 monitoring and security review. Analyst workspace and user-entered risk records are
 currently local storage foundations, not secure account services.
 
-The booking-code conversion route is disabled unless explicitly enabled with `FOOTBALL_INTEL_ENABLE_BOOKING_CODE_CONVERSION=true`; only enable it behind authenticated and authorised access controls, rate limits and privacy protections.
+Native booking-code conversion is disabled unless explicitly enabled with `FOOTBALL_INTEL_ENABLE_BOOKING_CODE_CONVERSION=true`. Third-party conversion requires its separate enablement flag, internal access token, server-side API key and explicit per-request processing consent. These experimental endpoints must only be enabled behind authenticated and authorised access controls, rate limits and privacy protections.
 
 Push notifications, deployed specialist AI models,
 an immutable model registry, walk-forward training pipelines, live bookmaker adapters

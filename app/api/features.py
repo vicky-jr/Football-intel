@@ -6,9 +6,10 @@ must add authentication, authorisation, rate limits and user-data protections.
 from __future__ import annotations
 
 import os
+import secrets
 from typing import Any
 
-from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi import APIRouter, HTTPException, Query, Request, Header
 
 from app.services.alerts import evaluate_price_alert
 from app.services.alert_store import AlertStore
@@ -20,6 +21,7 @@ from app.services.bet_slip import reconstruct_bet_slip
 from app.services.bet_slip_submission import create_submission_envelope, create_text_submission
 from app.services.booking_code_adapters import BookingCodeAdapterRegistry
 from app.services.booking_code_conversion import convert_booking_code
+from app.services.manage_bet_codes import ManageBetCodesClient, ManageBetCodesError
 from app.services.bet_slip_portability import plan_bookmaker_portability
 from app.services.portability_mappings import PortabilityMappingRegistry
 from app.services.stored_portability import build_verified_stored_destination_offers
@@ -65,6 +67,7 @@ def feature_catalogue():
             "optional Tesseract screenshot OCR and OCR-text bet-slip reconstruction",
             "mode-aware text/image submission intake with source fingerprints and conservative interpretation envelopes",
             "bookmaker-specific booking-code decoder/encoder contract with verification-gated capability registry",
+            "optional consent-gated Manage Bet Codes third-party booking-code conversion client",
             "canonical bet-slip portability planning with event, market, settlement and freshness gates",
             "stored destination-offer discovery using verified bookmaker, event, market and selection mappings",
             "persistent versioned settlement-rule profiles",
@@ -83,7 +86,7 @@ def feature_catalogue():
             "deployed specialist models or LLM agents",
             "notification delivery and persisted alert preferences",
             "user authentication and tenant isolation",
-            "real bookmaker-specific booking-code decoders/encoders, verified format specifications and live destination validation",
+            "native bookmaker-specific booking-code decoders/encoders and independent validation; third-party provider integration requires an API key and explicit per-request consent",
         ],
     }
 
@@ -240,6 +243,50 @@ def bet_slip_reconstruction(payload: dict[str, Any]):
 
 
 
+
+
+
+@router.post("/bet-slips/convert-via-third-party")
+def convert_booking_code_via_third_party(
+    payload: dict[str, Any],
+    access_token: str | None = Header(default=None, alias="X-Integration-Access-Token"),
+):
+    """Use Manage Bet Codes only after internal access and per-request data consent.
+
+    This submits the source code to a third party. It does not place a bet.
+    """
+    if os.getenv("FOOTBALL_INTEL_ENABLE_MANAGE_BET_CODES", "false").strip().casefold() != "true":
+        raise HTTPException(status_code=503, detail="Third-party booking-code conversion is disabled.")
+    expected_token = os.getenv("FOOTBALL_INTEL_MANAGE_BET_CODES_ACCESS_TOKEN", "")
+    if not expected_token or not access_token or not secrets.compare_digest(access_token, expected_token):
+        raise HTTPException(status_code=401, detail="Valid integration access token required.")
+    if payload.get("allow_third_party_processing") is not True:
+        raise _bad_request(ValueError("Explicit allow_third_party_processing consent is required."))
+    api_key = os.getenv("MANAGE_BET_CODES_API_KEY", "")
+    if not api_key:
+        raise HTTPException(status_code=503, detail="Manage Bet Codes API key is not configured.")
+    try:
+        client = ManageBetCodesClient(api_key)
+        result = client.convert(
+            source_code=payload["source_code"],
+            source_bookmaker=payload["source_bookmaker"],
+            destination_bookmaker=payload["destination_bookmaker"],
+        )
+        result["third_party_processing"] = {
+            "provider": "Manage Bet Codes",
+            "user_consent_recorded_for_this_request": True,
+            "source_code_sent_to_provider": True,
+            "provider_retention_notice": "The provider states that booking codes and slips are processed for conversion and that conversion history is retained according to the account plan.",
+            "pricing_notice": "The provider documents a charge of 2 API credits per successful target conversion.",
+        }
+        return result
+    except ManageBetCodesError as exc:
+        detail = {"code": exc.code}
+        if exc.http_status is not None:
+            detail["provider_http_status"] = exc.http_status
+        raise HTTPException(status_code=502, detail=detail) from None
+    except (KeyError, TypeError, ValueError) as exc:
+        raise _bad_request(ValueError(str(exc))) from exc
 
 
 @router.post("/bet-slips/convert-booking-code")

@@ -56,6 +56,8 @@
 ### 5. Bet-slip and proprietary games
 - Add secure image intake and a supported OCR service.
 - Implement event/market resolution for parsed slip lines and manual correction.
+- Review and approve external-provider terms, privacy, pricing and supported-country scope before activating any third-party booking-code calls.
+- Obtain a provider API key through the provider dashboard and configure it as a server-side secret; never commit it or send it in chat.
 - Implement and independently test the first permitted bookmaker-specific code decoder and encoder from official format/API documentation.
 - Implement authenticated API access, private handling and audit/retention controls before enabling the conversion route in any public deployment.
 - Connect the first real adapters to verified canonical leg resolution, destination offer/settlement checks and authorised destination-code validation.

@@ -168,3 +168,25 @@ continuous factuality evaluation. No conversational AI assistant has been deploy
 - No model output is released without supported data, evaluation and uncertainty.
 - An independent RNG game is not described as predictable from previous results.
 - No bet is placed and no funds are handled by these services.
+
+## Optional third-party booking-code service
+
+Implemented foundation: a fixed-origin HTTPS client for the Manage Bet Codes documented
+`POST /v1/convert` API. It uses a server-side API key, unique idempotency key, bounded
+timeouts, request/response validation and sanitised errors. It suppresses the destination
+code unless the provider reports success, no partial legs, all legs converted and a
+successful provider load-back. The result labels this only as third-party load-back
+verification, not independent event/market/settlement verification.
+
+The route is disabled by default and requires an internal access token plus explicit
+per-request consent before transmitting the source code. The external provider's privacy
+policy states it processes submitted booking codes/slips and retains conversion history
+according to plan. Provider documentation states a successful target conversion costs
+2 API credits. No provider key is configured and no live call has been made.
+
+Remaining: review the provider's current terms, privacy and pricing before production use;
+obtain a provider API key through its dashboard; configure secrets outside Git; test
+supported bookmaker/region combinations with non-staked sample codes; and independently
+compare the returned slip with destination bookmaker content. This service is not an
+official API of any bookmaker and is not a substitute for native integrations.
+

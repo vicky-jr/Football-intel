@@ -216,3 +216,29 @@ def test_booking_code_conversion_enabled_endpoint_validates_source_code_and_snap
      "source_booking_code": " ",
  })
  assert response.status_code == 422
+
+def test_third_party_conversion_requires_enablement_and_internal_token(monkeypatch):
+ monkeypatch.delenv("FOOTBALL_INTEL_ENABLE_MANAGE_BET_CODES", raising=False)
+ response = client.post("/api/v1/bet-slips/convert-via-third-party", json={
+     "source_code": "PRIVATE", "source_bookmaker": "sportybet",
+     "destination_bookmaker": "bet9ja", "allow_third_party_processing": True,
+ })
+ assert response.status_code == 503
+ monkeypatch.setenv("FOOTBALL_INTEL_ENABLE_MANAGE_BET_CODES", "true")
+ response = client.post("/api/v1/bet-slips/convert-via-third-party", json={
+     "source_code": "PRIVATE", "source_bookmaker": "sportybet",
+     "destination_bookmaker": "bet9ja", "allow_third_party_processing": True,
+ })
+ assert response.status_code == 401
+
+
+def test_third_party_conversion_requires_explicit_data_processing_consent(monkeypatch):
+ monkeypatch.setenv("FOOTBALL_INTEL_ENABLE_MANAGE_BET_CODES", "true")
+ monkeypatch.setenv("FOOTBALL_INTEL_MANAGE_BET_CODES_ACCESS_TOKEN", "internal-test-token")
+ monkeypatch.setenv("MANAGE_BET_CODES_API_KEY", "mbc_live_test")
+ response = client.post("/api/v1/bet-slips/convert-via-third-party",
+     headers={"X-Integration-Access-Token": "internal-test-token"},
+     json={"source_code": "PRIVATE", "source_bookmaker": "sportybet",
+           "destination_bookmaker": "bet9ja", "allow_third_party_processing": False})
+ assert response.status_code == 422
+ assert "PRIVATE" not in response.text
