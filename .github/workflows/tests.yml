@@ -3,7 +3,7 @@ name: Python tests
 on:
   push:
     branches:
-      - feat/football-intel-foundation
+      - "**"
   pull_request:
     branches:
       - main

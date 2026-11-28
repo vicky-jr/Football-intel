@@ -1,5 +1,9 @@
 """FastAPI application for Football Intel."""
 import os
+from pathlib import Path
+
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 
 from fastapi import FastAPI, Query, HTTPException
 from app.models import AnalysisRequest, AnalysisResponse
@@ -29,6 +33,16 @@ app = FastAPI(
 )
 
 
+STATIC_DIR = Path(__file__).resolve().parent / "static"
+app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+
+
+@app.get("/app", include_in_schema=False)
+def slip_review_workspace():
+    """Serve the browser-based slip review workspace."""
+    return FileResponse(STATIC_DIR / "index.html")
+
+
 app.include_router(feature_router)
 app.include_router(bookmaker_router)
 
@@ -39,6 +53,7 @@ def root():
         "name": "Football Intel API",
         "version": app.version,
         "docs": "/docs",
+        "app": "/app",
         "coverage": "/api/v1/coverage",
     }
 
