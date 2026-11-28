@@ -279,3 +279,154 @@ def confirm_stored_market_selection(
             "Have the provider event, market and selection mappings reviewed before proceeding."
         ),
     }
+
+
+
+def confirm_stored_market_selections(
+    *,
+    store: Any,
+    mapping_registry: Any,
+    selections: list[dict[str, Any]],
+    max_snapshot_age_seconds: int = 900,
+    now: datetime | None = None,
+) -> dict[str, Any]:
+    """Recheck and resolve a complete slip atomically; never return partial canonical legs."""
+    if not isinstance(selections, list) or not 1 <= len(selections) <= 100:
+        raise ValueError("selections must contain between 1 and 100 items")
+    current = now or datetime.now(timezone.utc)
+    if current.tzinfo is None or current.utcoffset() is None:
+        raise ValueError("now must include a timezone")
+    current = current.astimezone(timezone.utc)
+
+    reviewed: list[dict[str, Any]] = []
+    resolution_inputs: list[dict[str, Any]] = []
+    identities: set[tuple[str, str, str, str, str]] = set()
+    blocked = False
+    awaiting_confirmation = False
+
+    for index, item in enumerate(selections, 1):
+        if not isinstance(item, dict):
+            raise ValueError(f"selections[{index - 1}] must be an object")
+        confirmed = item.get("user_confirmed", False)
+        if not isinstance(confirmed, bool):
+            raise ValueError(f"selections[{index - 1}].user_confirmed must be a boolean")
+        identity_values = (
+            item.get("provider_id"),
+            item.get("source_event_id"),
+            item.get("source_book_id"),
+            item.get("source_market_id"),
+            item.get("source_selection_id"),
+        )
+        identity = tuple(
+            value.strip() if isinstance(value, str) else ""
+            for value in identity_values
+        )
+        if any(not value for value in identity):
+            raise ValueError(
+                f"selections[{index - 1}] requires provider_id, source_event_id, "
+                "source_book_id, source_market_id and source_selection_id"
+            )
+        if any(len(value) > 300 for value in identity):
+            raise ValueError(f"selections[{index - 1}] contains an ID longer than 300 characters")
+        if identity in identities:
+            raise ValueError(f"selections[{index - 1}] duplicates an earlier selection")
+        identities.add(identity)
+
+        preview = preview_stored_market_selection(
+            store=store,
+            provider_id=identity[0],
+            source_event_id=identity[1],
+            source_book_id=identity[2],
+            source_market_id=identity[3],
+            source_selection_id=identity[4],
+            max_snapshot_age_seconds=max_snapshot_age_seconds,
+            now=current,
+        )
+        leg_status = preview.get("status")
+        if leg_status != "selection_review_ready":
+            blocked = True
+        elif not confirmed:
+            awaiting_confirmation = True
+
+        sport = store.event_sport(identity[0], identity[1]) if leg_status == "selection_review_ready" else None
+        period = (
+            preview.get("selection", {}).get("market_period")
+            if leg_status == "selection_review_ready" else None
+        )
+        if leg_status == "selection_review_ready" and confirmed:
+            if not isinstance(sport, str) or not sport.strip():
+                leg_status = "blocked_event_sport_unavailable"
+                blocked = True
+            elif not isinstance(period, str) or not period.strip():
+                leg_status = "blocked_source_period_unavailable"
+                blocked = True
+            else:
+                resolution_inputs.append({
+                    "user_confirmed": True,
+                    "provider_id": identity[0],
+                    "source_event_id": identity[1],
+                    "source_market_id": identity[3],
+                    "source_selection_id": identity[4],
+                    "sport": sport.strip(),
+                    "source_period": period.strip(),
+                    "line": preview["selection"].get("market_line"),
+                    "selection_name": preview["selection"].get("selection_name"),
+                })
+        reviewed.append({
+            "leg_number": index,
+            "status": (
+                "awaiting_user_confirmation"
+                if leg_status == "selection_review_ready" and not confirmed
+                else leg_status
+            ),
+            "preview": preview,
+            "canonical_leg": None,
+        })
+
+    common = {
+        "selection_count": len(selections),
+        "legs": reviewed,
+        "canonical_legs": None,
+        "booking_code_generation": {
+            "status": "not_available",
+            "destination_booking_code": None,
+        },
+        "bet_placement": "not_supported",
+    }
+    if blocked:
+        return {
+            **common,
+            "status": "blocked_selection_review",
+            "next_step": "Correct every blocked leg, refresh its source snapshot if needed, then review the complete slip again.",
+        }
+    if awaiting_confirmation or len(resolution_inputs) != len(selections):
+        return {
+            **common,
+            "status": "awaiting_user_confirmation",
+            "next_step": "Confirm every displayed event, bookmaker, market, period, line and selection before resolving the complete slip.",
+        }
+
+    resolution = resolve_confirmed_native_selections(
+        resolution_inputs,
+        mapping_registry=mapping_registry,
+    )
+    mapping_legs = resolution.get("legs", [])
+    for index, mapped in enumerate(mapping_legs):
+        reviewed[index]["mapping_status"] = mapped.get("mapping_status")
+        reviewed[index]["status"] = mapped.get("status", "resolution_failed")
+    resolved = (
+        resolution.get("status") == "ready_for_destination_offer_check"
+        and isinstance(resolution.get("canonical_legs"), list)
+        and len(resolution["canonical_legs"]) == len(selections)
+    )
+    return {
+        **common,
+        "status": "ready_for_destination_offer_check" if resolved else "blocked_mapping_review",
+        "resolution": resolution,
+        "canonical_legs": resolution["canonical_legs"] if resolved else None,
+        "next_step": (
+            "Run the complete canonical slip through destination-offer, settlement and freshness checks."
+            if resolved else
+            "Review all provider-native event, market and selection mappings; no partial slip was returned."
+        ),
+    }

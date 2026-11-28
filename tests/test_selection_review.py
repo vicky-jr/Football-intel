@@ -19,7 +19,7 @@ def _store_with_snapshot(tmp_path, *, market_status="active", captured="2026-11-
     market = ProviderMarket(
         provider="feed-a", source_event_id="event-1", source_market_id="market-1",
         name="Match Result", period="90min", line=None, status=market_status,
-        selections=[ProviderSelection("home", "Arsenal", 1.8)],
+        selections=[ProviderSelection("home", "Arsenal", 1.8), ProviderSelection("draw", "Draw", 3.4)],
         source_book_id="book-1", source_book_name="Example Book",
     )
     store.record_snapshot(EventMarketSnapshot(
@@ -233,3 +233,83 @@ def test_preview_rejects_future_or_malformed_snapshot_timestamps(tmp_path):
         assert preview["status"] == "selection_found_with_restrictions"
         assert preview["selection"]["selectable_for_next_step"] is False
         assert preview["selection"]["snapshot_freshness"] in {"future_timestamp", "unknown"}
+
+
+
+def test_multi_leg_confirmation_returns_all_canonical_legs_or_none(tmp_path):
+    from app.services.selection_review import confirm_stored_market_selections
+
+    store = _store_with_snapshot(tmp_path)
+    class VerifiedRegistry:
+        def resolve_native_leg(self, **kwargs):
+            selection_key = "draw" if kwargs.get("selection_name") == "Draw" else "home"
+            return {
+                "status": "resolved",
+                "mapping_status": "verified",
+                "mapping_ids": {"event": "event-map", "market": "market-map", "selection": selection_key},
+                "canonical_leg": {
+                    "canonical_event_id": "canonical-event",
+                    "sport": "football",
+                    "canonical_market_id": "match_result",
+                    "selection_key": selection_key,
+                    "market_period": "90min",
+                    "line": None,
+                },
+            }
+    selections = [
+        {
+            "provider_id": "feed-a", "source_event_id": "event-1",
+            "source_book_id": "book-1", "source_market_id": "market-1",
+            "source_selection_id": selection_id, "user_confirmed": True,
+        }
+        for selection_id in ("home", "draw")
+    ]
+    result = confirm_stored_market_selections(
+        store=store, mapping_registry=VerifiedRegistry(), selections=selections, now=NOW,
+    )
+    assert result["status"] == "ready_for_destination_offer_check"
+    assert len(result["canonical_legs"]) == 2
+    assert [leg["selection_key"] for leg in result["canonical_legs"]] == ["home", "draw"]
+
+
+def test_multi_leg_confirmation_blocks_entire_slip_when_one_selection_is_missing(tmp_path):
+    from app.services.selection_review import confirm_stored_market_selections
+
+    store = _store_with_snapshot(tmp_path)
+    class UnusedRegistry:
+        def resolve_native_leg(self, **kwargs):
+            raise AssertionError("mapping resolution must not start for a partially reviewable slip")
+    selections = [
+        {
+            "provider_id": "feed-a", "source_event_id": "event-1",
+            "source_book_id": "book-1", "source_market_id": "market-1",
+            "source_selection_id": selection_id, "user_confirmed": True,
+        }
+        for selection_id in ("home", "missing")
+    ]
+    result = confirm_stored_market_selections(
+        store=store, mapping_registry=UnusedRegistry(), selections=selections, now=NOW,
+    )
+    assert result["status"] == "blocked_selection_review"
+    assert result["canonical_legs"] is None
+    assert result["legs"][0]["preview"]["status"] == "selection_review_ready"
+    assert result["legs"][1]["preview"]["status"] == "selection_not_found"
+
+
+def test_multi_leg_confirmation_waits_until_every_leg_is_confirmed(tmp_path):
+    from app.services.selection_review import confirm_stored_market_selections
+
+    store = _store_with_snapshot(tmp_path)
+    class UnusedRegistry:
+        def resolve_native_leg(self, **kwargs):
+            raise AssertionError("unconfirmed slips must not reach mapping resolution")
+    result = confirm_stored_market_selections(
+        store=store, mapping_registry=UnusedRegistry(),
+        selections=[{
+            "provider_id": "feed-a", "source_event_id": "event-1",
+            "source_book_id": "book-1", "source_market_id": "market-1",
+            "source_selection_id": "home", "user_confirmed": False,
+        }], now=NOW,
+    )
+    assert result["status"] == "awaiting_user_confirmation"
+    assert result["canonical_legs"] is None

@@ -368,3 +368,52 @@ def test_confirm_stored_fixture_selection_api_rejects_missing_bookmaker_id():
    "user_confirmed": True,
   })
   assert response.status_code == 422
+
+
+
+def test_multi_leg_selection_confirmation_api_is_all_or_nothing(monkeypatch):
+  from datetime import datetime, timezone
+
+  class FakeStore:
+   def snapshots_for_event(self, provider, event_id, limit=1):
+    return [{
+     "scan_id": "batch-scan",
+     "captured_at": datetime.now(timezone.utc).isoformat(),
+     "markets": [{
+      "source_market_id": "market-1", "source_book_id": "book-1",
+      "source_book_name": "Example Book", "name": "Match Result",
+      "period": "90min", "line": None, "status": "active",
+      "selections": [
+       {"source_selection_id": "home", "name": "Arsenal", "odds_decimal": 1.85},
+       {"source_selection_id": "draw", "name": "Draw", "odds_decimal": 3.4},
+      ],
+     }],
+    }]
+   def event_sport(self, provider, event_id):
+    return "football"
+  class VerifiedRegistry:
+   def resolve_native_leg(self, **kwargs):
+    key = "draw" if kwargs.get("selection_name") == "Draw" else "home"
+    return {"status": "resolved", "mapping_status": "verified", "canonical_leg": {
+     "canonical_event_id": "canonical-event", "sport": "football",
+     "canonical_market_id": "match_result", "selection_key": key,
+     "market_period": "90min", "line": None,
+    }}
+  monkeypatch.setattr("app.api.features.market_snapshot_store", FakeStore())
+  monkeypatch.setattr("app.api.features.portability_mapping_registry", VerifiedRegistry())
+  response = client.post("/api/v1/bet-slips/fixtures/confirm-selections", json={
+   "selections": [
+    {"provider_id": "feed-a", "source_event_id": "event-1", "source_book_id": "book-1",
+     "source_market_id": "market-1", "source_selection_id": "home", "user_confirmed": True},
+    {"provider_id": "feed-a", "source_event_id": "event-1", "source_book_id": "book-1",
+     "source_market_id": "market-1", "source_selection_id": "draw", "user_confirmed": True},
+   ]
+  })
+  assert response.status_code == 200
+  assert response.json()["status"] == "ready_for_destination_offer_check"
+  assert len(response.json()["canonical_legs"]) == 2
+
+
+def test_multi_leg_selection_confirmation_api_rejects_empty_slip():
+  response = client.post("/api/v1/bet-slips/fixtures/confirm-selections", json={"selections": []})
+  assert response.status_code == 422

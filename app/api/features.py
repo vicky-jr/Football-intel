@@ -23,6 +23,7 @@ from app.services.selection_drafts import parse_selection_drafts, resolve_confir
 from app.services.fixture_discovery import search_stored_fixture_candidates
 from app.services.selection_review import (
     confirm_stored_market_selection,
+    confirm_stored_market_selections,
     preview_stored_market_selection,
 )
 from app.services.booking_code_adapters import BookingCodeAdapterRegistry
@@ -75,6 +76,7 @@ def feature_catalogue():
             "explicit-format selection draft parsing and all-or-nothing confirmed native-leg resolution",
             "ranked fixture and market candidate discovery from locally persisted provider snapshots",
             "latest-snapshot bookmaker/market/selection review and explicit confirmation through verified mappings",
+            "all-or-nothing latest-snapshot recheck and verified mapping resolution for multi-leg slips",
             "bookmaker-specific booking-code decoder/encoder contract with verification-gated capability registry",
             "optional consent-gated Manage Bet Codes third-party booking-code conversion client",
             "canonical bet-slip portability planning with event, market, settlement and freshness gates",
@@ -487,6 +489,20 @@ def confirm_stored_fixture_selection(payload: dict[str, Any]):
             source_selection_id=payload["source_selection_id"],
             source_book_id=payload["source_book_id"],
             user_confirmed=payload.get("user_confirmed", False),
+            max_snapshot_age_seconds=payload.get("max_snapshot_age_seconds", 900),
+        )
+    except (KeyError, TypeError, ValueError) as exc:
+        raise _bad_request(ValueError(str(exc))) from exc
+
+
+@router.post("/bet-slips/fixtures/confirm-selections")
+def confirm_stored_fixture_selections(payload: dict[str, Any]):
+    """Recheck every slip leg and resolve the complete slip atomically."""
+    try:
+        return confirm_stored_market_selections(
+            store=market_snapshot_store,
+            mapping_registry=portability_mapping_registry,
+            selections=payload["selections"],
             max_snapshot_age_seconds=payload.get("max_snapshot_age_seconds", 900),
         )
     except (KeyError, TypeError, ValueError) as exc:
