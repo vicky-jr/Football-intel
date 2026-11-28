@@ -50,8 +50,12 @@ to predict the next independent outcome.
 - **Cross-bookmaker bet-slip portability foundation:** canonical legs can be checked against
   destination offers using exact event, market, selection, period and line identity, plus
   event verification, market mapping, settlement comparability, market-open and freshness
-  gates. The endpoint returns a portability plan only; bookmaker-specific booking-code
-  decoding/encoding and live destination validation are not implemented yet.
+  gates. A stored-observation workflow now discovers destination offers from persisted
+  snapshots only when bookmaker source links and event, market and selection mappings are
+  verified, and when both bookmakers have a unique verified comparable settlement profile.
+  Historical snapshots are freshness-gated and retain source evidence. The workflow returns
+  a portability plan only; bookmaker-specific booking-code decoding/encoding and live
+  destination validation are not implemented yet.
 - **Portability identity catalogue:** persistent provider-scoped event, market and
   selection mappings begin as candidates and require a reviewer, timestamp and HTTPS
   evidence to become verified. Their review history is append-only. Mapping writes remain
@@ -134,7 +138,8 @@ are optional; use IDs returned by the discovery feed rather than guessing them.
 - `/api/v1/models/backtest`: chronological forecast evaluation.
 - `/api/v1/alerts`: persistent price alert rules, cooldown evaluation, enable/disable and alert history.
 - `/api/v1/bet-slips/ocr`, `/api/v1/bet-slips/reconstruct`: screenshot OCR and supplied-text reconstruction.
-- `/api/v1/bet-slips/portability-check`: canonical cross-bookmaker leg mapping with event, market, settlement and freshness gates. Proprietary booking-code decoding/encoding and live destination validation are not yet connected.
+- `/api/v1/bet-slips/portability-check`: canonical cross-bookmaker leg mapping against explicitly supplied offers.
+- `/api/v1/bet-slips/portability-check-stored`: destination discovery from stored observations, using verified bookmaker source links, verified event/market/selection mappings and uniquely matched verified settlement profiles. Prices are historical snapshots, not guaranteed live quotes.
 - `/api/v1/bet-slips/mappings`, `/api/v1/bet-slips/mappings/summary`: reviewed canonical event, market and selection identity mappings used as prerequisites for safe portability.
 - `/api/v1/bet-slips/resolve-native-leg`: translate provider-native IDs into a canonical leg only when all event, market and selection mappings are verified.
 - `/api/v1/risk`: configured risk checks and user-entered records.

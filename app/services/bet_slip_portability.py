@@ -89,6 +89,7 @@ def plan_bookmaker_portability(*,source_bookmaker_id:str,destination_bookmaker_i
    **{field:raw.get(field,"unknown") for field in _STATUSES},
    "captured_at":raw.get("captured_at"),
    "settlement_profile_id":raw.get("settlement_profile_id"),
+   "evidence":raw.get("evidence"),
   })
   index.setdefault(_key(item),[]).append(item)
  result_legs=[];combined=Decimal("1");all_mapped=True;mapped=0
@@ -111,7 +112,7 @@ def plan_bookmaker_portability(*,source_bookmaker_id:str,destination_bookmaker_i
      "odds_decimal":offer["odds_decimal"],"captured_at":offer["captured_at"],
      "verification":{"event_identity":offer["event_identity_status"],
       "market_mapping":offer["market_mapping_status"],"settlement":offer["settlement_status"],
-      "freshness":offer["freshness_status"],"market_status":offer["market_status"]}}})
+      "freshness":offer["freshness_status"],"market_status":offer["market_status"]},"evidence":offer.get("evidence")}})
    continue
   offer=max(eligible,key=lambda item:Decimal(str(item["odds_decimal"])))
   price=Decimal(str(offer["odds_decimal"]));combined*=price;mapped+=1
@@ -119,7 +120,7 @@ def plan_bookmaker_portability(*,source_bookmaker_id:str,destination_bookmaker_i
    "eligible_destination_offer_count":len(eligible),"destination_offer":{
     "bookmaker_id":destination,"destination_market_id":offer["destination_market_id"],
     "destination_selection_id":offer["destination_selection_id"],"odds_decimal":float(price),
-    "captured_at":offer["captured_at"],"settlement_profile_id":offer["settlement_profile_id"]}})
+    "captured_at":offer["captured_at"],"settlement_profile_id":offer["settlement_profile_id"],"evidence":offer.get("evidence")}})
  all_mapped=all_mapped and mapped==len(legs)
  combined_float=float(combined) if all_mapped else None
  return {

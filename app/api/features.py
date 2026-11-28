@@ -19,6 +19,9 @@ from app.services.backtesting import chronological_split, evaluate_forecasts
 from app.services.bet_slip import reconstruct_bet_slip
 from app.services.bet_slip_portability import plan_bookmaker_portability
 from app.services.portability_mappings import PortabilityMappingRegistry
+from app.services.stored_portability import build_verified_stored_destination_offers
+from app.services.sqlite_store import SQLiteMarketStore
+from app.api.bookmakers import bookmaker_directory
 from app.services.ocr import TesseractBetSlipOCR
 from app.services.bookmaker_intelligence import summarize_bookmaker_behaviour
 from app.services.confidence import assess_evidence_confidence
@@ -37,6 +40,7 @@ risk_ledger = RiskLedger(DB_PATH)
 alert_store = AlertStore(DB_PATH)
 settlement_rule_registry = PersistentSettlementRuleRegistry(DB_PATH)
 portability_mapping_registry = PortabilityMappingRegistry(DB_PATH)
+market_snapshot_store = SQLiteMarketStore(DB_PATH)
 
 router = APIRouter(prefix="/api/v1", tags=["extended-intelligence"])
 
@@ -56,6 +60,7 @@ def feature_catalogue():
             "persisted threshold alert rules, cooldowns and alert history",
             "optional Tesseract screenshot OCR and OCR-text bet-slip reconstruction",
             "canonical bet-slip portability planning with event, market, settlement and freshness gates",
+            "stored destination-offer discovery using verified bookmaker, event, market and selection mappings",
             "persistent versioned settlement-rule profiles",
             "responsible-gambling exposure checks and user-entered risk ledger",
             "proprietary-game descriptive research and seed commitment check",
@@ -280,6 +285,73 @@ def bet_slip_portability_check(payload: dict[str, Any]):
             destination_offers=payload.get("destination_offers", []),
             stake=payload.get("stake"),
         )
+    except (KeyError, TypeError, ValueError) as exc:
+        raise _bad_request(ValueError(str(exc))) from exc
+
+
+@router.post("/bet-slips/portability-check-stored")
+def bet_slip_portability_check_stored(payload: dict[str, Any]):
+    """Match canonical source legs against verified destination bookmaker observations."""
+    try:
+        source_bookmaker_id = payload["source_bookmaker_id"]
+        destination_bookmaker_id = payload["destination_bookmaker_id"]
+        source_legs = payload["source_legs"]
+        if not isinstance(source_bookmaker_id, str) or not source_bookmaker_id.strip():
+            raise ValueError("source_bookmaker_id is required")
+        if not isinstance(destination_bookmaker_id, str) or not destination_bookmaker_id.strip():
+            raise ValueError("destination_bookmaker_id is required")
+        max_age_seconds = payload.get("max_age_seconds", 900)
+        snapshot_limit = payload.get("snapshot_limit", 5000)
+        if isinstance(max_age_seconds, bool) or not isinstance(max_age_seconds, int):
+            raise ValueError("max_age_seconds must be an integer")
+        if isinstance(snapshot_limit, bool) or not isinstance(snapshot_limit, int):
+            raise ValueError("snapshot_limit must be an integer")
+        if not 1 <= snapshot_limit <= 20000:
+            raise ValueError("snapshot_limit must be between 1 and 20000")
+
+        source_links = bookmaker_directory.list_source_links(destination_bookmaker_id)
+        verified_links = [
+            item for item in source_links
+            if item.get("verification_status") == "verified"
+        ]
+        providers = sorted({
+            str(item["provider_id"]).strip().casefold()
+            for item in verified_links
+            if item.get("provider_id")
+        })
+        snapshots = (
+            market_snapshot_store.recent_snapshots(providers, limit=snapshot_limit)
+            if providers else []
+        )
+        collected = build_verified_stored_destination_offers(
+            source_bookmaker_id=source_bookmaker_id,
+            destination_bookmaker_id=destination_bookmaker_id,
+            source_legs=source_legs,
+            snapshots=snapshots,
+            verified_source_links=verified_links,
+            verified_mappings=portability_mapping_registry.list_mappings(
+                verification_status="verified", limit=5000
+            ),
+            settlement_profiles=settlement_rule_registry.list_profiles(),
+            max_age_seconds=max_age_seconds,
+        )
+        result = plan_bookmaker_portability(
+            source_bookmaker_id=source_bookmaker_id,
+            destination_bookmaker_id=destination_bookmaker_id,
+            source_legs=source_legs,
+            destination_offers=collected["offers"],
+            stake=payload.get("stake"),
+        )
+        result["data_source"] = collected["data_source"]
+        result["stored_observation_counts"] = collected["counts"]
+        result["snapshot_limit"] = snapshot_limit
+        result["freshness_threshold_seconds"] = max_age_seconds
+        result["verification_note"] = (
+            collected["note"] + " Source legs must already be decoded and resolved "
+            "to canonical identities. This endpoint does not decode or generate "
+            "bookmaker booking codes, access accounts or place bets."
+        )
+        return result
     except (KeyError, TypeError, ValueError) as exc:
         raise _bad_request(ValueError(str(exc))) from exc
 

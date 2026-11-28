@@ -412,6 +412,48 @@ class SQLiteMarketStore:
             for row in rows
         ]
 
+    def recent_snapshots(
+        self, providers: list[str], limit: int = 20000
+    ) -> list[dict[str, Any]]:
+        """Return recent stored market snapshots for explicitly selected providers."""
+        if not isinstance(providers, list) or not providers:
+            return []
+        if len(providers) > 100 or any(
+            not isinstance(provider, str) or not provider.strip()
+            for provider in providers
+        ):
+            raise ValueError("providers must contain between 1 and 100 non-empty IDs")
+        if not 1 <= limit <= 20000:
+            raise ValueError("limit must be between 1 and 20000")
+        normalized = sorted({provider.strip().casefold() for provider in providers})
+        placeholders = ",".join("?" for _ in normalized)
+        with self._connection() as connection:
+            rows = connection.execute(
+                f"""
+                SELECT ms.id, ms.scan_id, ms.provider, ms.source_event_id,
+                       ms.captured_at, ms.markets_json, pe.sport
+                FROM market_snapshots AS ms
+                LEFT JOIN provider_events AS pe
+                  ON pe.provider = ms.provider
+                 AND pe.source_event_id = ms.source_event_id
+                WHERE lower(ms.provider) IN ({placeholders})
+                ORDER BY ms.captured_at DESC, ms.id DESC
+                LIMIT ?
+                """,
+                [*normalized, limit],
+            ).fetchall()
+        return [
+            {
+                "id": row["id"],
+                "scan_id": row["scan_id"],
+                "provider": row["provider"],
+                "source_event_id": row["source_event_id"],
+                "captured_at": row["captured_at"],
+                "sport": row["sport"],
+                "markets": json.loads(row["markets_json"]),
+            }
+            for row in rows
+        ]
     def selection_price_history(
         self,
         provider: str,
