@@ -53,6 +53,12 @@ to predict the next independent outcome.
   endpoint currently performs OCR only; it does not visually identify fixtures or make
   predictions. These are intake foundations, not deployed AI analysis or durable user
   submission history.
+- **Selection-draft review:** a strict pipe-delimited note parser turns explicit
+  `event | market | selection | odds [| period]` rows into unconfirmed drafts. Free-form
+  lines are retained as unresolved rather than guessed. A separate all-or-nothing endpoint
+  resolves provider-native IDs only after explicit user confirmation and verified event,
+  market and selection mappings. It returns canonical legs for the existing stored
+  destination-offer check; no booking code is generated at this stage.
 - **Booking-code conversion orchestrator:** an end-to-end workflow now sequences the
   registered source decoder, verified native-to-canonical leg resolver, stored destination
   offers/settlement checks and destination encoder. It refuses partial slips. Any produced
@@ -159,6 +165,8 @@ are optional; use IDs returned by the discovery feed rather than guessing them.
 - `/api/v1/models/backtest`: chronological forecast evaluation.
 - `/api/v1/alerts`: persistent price alert rules, cooldown evaluation, enable/disable and alert history.
 - `/api/v1/bet-slips/ocr`, `/api/v1/bet-slips/reconstruct`: screenshot OCR and supplied-text reconstruction.
+- `/api/v1/bet-slips/submissions/selection-drafts`: parse explicit `event | market | selection | odds [| period]` rows into reviewable drafts; ambiguous lines are retained for correction.
+- `/api/v1/bet-slips/selections/resolve-confirmed`: resolve user-confirmed provider event/market/selection IDs only through verified mappings; canonical legs are returned only when every selection resolves.
 - `/api/v1/bet-slips/submissions/text`, `/api/v1/bet-slips/submissions/image`: mode-aware intake using `my_selections`, `ai_predictions` or `improve_selections`; image intake currently provides OCR and a source fingerprint only.
 - `/api/v1/bet-slips/booking-code-adapters`, `/api/v1/bet-slips/booking-code-adapters/conversion-readiness`: reviewed adapter capabilities and decoder/encoder readiness; no real adapters are registered yet.
 - `/api/v1/bet-slips/convert-booking-code`: experimental end-to-end native conversion orchestrator; disabled by default and blocked until source and destination adapters are registered.

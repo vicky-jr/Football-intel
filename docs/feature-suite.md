@@ -190,3 +190,22 @@ supported bookmaker/region combinations with non-staked sample codes; and indepe
 compare the returned slip with destination bookmaker content. This service is not an
 official API of any bookmaker and is not a substitute for native integrations.
 
+
+## Selection draft interpretation and confirmation
+
+Implemented foundation: structured notes can be parsed with the explicit grammar
+`event | market | selection | decimal odds [| period]`. Each row remains unconfirmed;
+ordinary prose or legacy selection/odds lines are preserved as unresolved rather than
+interpreted as fixture or market facts. Users must confirm the event, market and pick.
+
+A separate resolver requires explicit `user_confirmed=true` and provider-native event,
+market and selection IDs. It uses only the persistent registry's verified mappings and
+returns consolidated canonical legs only when every row resolves. Partial slips do not
+produce a consolidated canonical slip. These canonical legs can then be passed to the
+existing stored destination-offer workflow.
+
+Remaining: interactive correction UI, fixture search and disambiguation against current
+provider inventory, direct linking of OCR rows to user-confirmed candidates, richer
+sport-specific market parsers and a combined user-facing slip review experience. This
+is not visual AI fixture recognition or an AI prediction service.
+

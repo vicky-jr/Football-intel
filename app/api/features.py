@@ -19,6 +19,7 @@ from app.services.analyst_workspace import AnalystWorkspaceStore
 from app.services.backtesting import chronological_split, evaluate_forecasts
 from app.services.bet_slip import reconstruct_bet_slip
 from app.services.bet_slip_submission import create_submission_envelope, create_text_submission
+from app.services.selection_drafts import parse_selection_drafts, resolve_confirmed_native_selections
 from app.services.booking_code_adapters import BookingCodeAdapterRegistry
 from app.services.booking_code_conversion import convert_booking_code
 from app.services.manage_bet_codes import ManageBetCodesClient, ManageBetCodesError
@@ -66,6 +67,7 @@ def feature_catalogue():
             "persisted threshold alert rules, cooldowns and alert history",
             "optional Tesseract screenshot OCR and OCR-text bet-slip reconstruction",
             "mode-aware text/image submission intake with source fingerprints and conservative interpretation envelopes",
+            "explicit-format selection draft parsing and all-or-nothing confirmed native-leg resolution",
             "bookmaker-specific booking-code decoder/encoder contract with verification-gated capability registry",
             "optional consent-gated Manage Bet Codes third-party booking-code conversion client",
             "canonical bet-slip portability planning with event, market, settlement and freshness gates",
@@ -425,6 +427,33 @@ async def bet_slip_image_submission(
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except ValueError as exc:
         raise _bad_request(exc) from exc
+
+
+
+@router.post("/bet-slips/submissions/selection-drafts")
+def bet_slip_selection_drafts(payload: dict[str, Any]):
+    """Create human-reviewable selection rows from the documented explicit note format."""
+    try:
+        result = parse_selection_drafts(payload["extracted_text"])
+        result["source_submission_id"] = payload.get("submission_id")
+        result["workflow_mode"] = payload.get("mode", "my_selections")
+        if result["workflow_mode"] not in {"my_selections", "improve_selections"}:
+            raise ValueError("mode must be my_selections or improve_selections")
+        return result
+    except (KeyError, TypeError, ValueError) as exc:
+        raise _bad_request(ValueError(str(exc))) from exc
+
+
+@router.post("/bet-slips/selections/resolve-confirmed")
+def resolve_confirmed_bet_slip_selections(payload: dict[str, Any]):
+    """Resolve explicit user-confirmed provider IDs through verified mappings only."""
+    try:
+        return resolve_confirmed_native_selections(
+            payload["selections"],
+            mapping_registry=portability_mapping_registry,
+        )
+    except (KeyError, TypeError, ValueError) as exc:
+        raise _bad_request(ValueError(str(exc))) from exc
 
 
 @router.get("/bet-slips/mappings")

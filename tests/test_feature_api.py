@@ -242,3 +242,60 @@ def test_third_party_conversion_requires_explicit_data_processing_consent(monkey
            "destination_bookmaker": "bet9ja", "allow_third_party_processing": False})
  assert response.status_code == 422
  assert "PRIVATE" not in response.text
+
+def test_selection_drafts_api_parses_explicit_format_and_preserves_ambiguous_rows():
+ response = client.post("/api/v1/bet-slips/submissions/selection-drafts", json={
+     "extracted_text": "Arsenal vs Chelsea | Match Result | Arsenal | 1.80\\nArsenal win @ 1.80",
+     "mode": "my_selections",
+ })
+ assert response.status_code == 200
+ body = response.json()
+ assert body["draft_count"] == 1
+ assert body["drafts"][0]["event_description"] == "Arsenal vs Chelsea"
+ assert body["drafts"][0]["status"] == "awaiting_user_confirmation"
+ assert len(body["unresolved_lines"]) == 1
+ assert body["drafts"][0]["canonical_event_id"] is None
+
+
+def test_selection_drafts_api_rejects_ai_predictions_mode():
+ response = client.post("/api/v1/bet-slips/submissions/selection-drafts", json={
+     "extracted_text": "Arsenal vs Chelsea | Match Result | Arsenal | 1.80",
+     "mode": "ai_predictions",
+ })
+ assert response.status_code == 422
+
+
+def test_confirmed_selection_resolution_api_blocks_without_verified_source_mappings():
+ response = client.post("/api/v1/bet-slips/selections/resolve-confirmed", json={
+     "selections": [{
+         "user_confirmed": True,
+         "provider_id": "unmapped-feed",
+         "source_event_id": "event-a",
+         "source_market_id": "market-a",
+         "source_selection_id": "selection-a",
+         "sport": "football",
+         "source_period": "90min",
+     }]
+ })
+ assert response.status_code == 200
+ body = response.json()
+ assert body["status"] == "blocked_requires_confirmation_or_mapping_review"
+ assert body["canonical_legs"] is None
+ assert body["booking_code_generation"]["destination_booking_code"] is None
+
+
+def test_confirmed_selection_resolution_api_requires_explicit_confirmation():
+ response = client.post("/api/v1/bet-slips/selections/resolve-confirmed", json={
+     "selections": [{
+         "user_confirmed": False,
+         "provider_id": "feed-a",
+         "source_event_id": "event-a",
+         "source_market_id": "market-a",
+         "source_selection_id": "selection-a",
+         "sport": "football",
+         "source_period": "90min",
+     }]
+ })
+ assert response.status_code == 200
+ assert response.json()["legs"][0]["status"] == "awaiting_user_confirmation"
+ assert response.json()["canonical_legs"] is None
