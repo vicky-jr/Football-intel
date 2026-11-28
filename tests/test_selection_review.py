@@ -25,7 +25,7 @@ def _store_with_snapshot(tmp_path, *, market_status="active", captured="2026-11-
     store.record_snapshot(EventMarketSnapshot(
         "feed-a", "event-1",
         datetime.fromisoformat(captured.replace("Z", "+00:00")), (market,),
-    ), "scan-1")
+    ), f"scan-{market_status}-{captured}")
     return store
 
 
