@@ -19,6 +19,7 @@ from app.services.backtesting import chronological_split, evaluate_forecasts
 from app.services.bet_slip import reconstruct_bet_slip
 from app.services.bet_slip_submission import create_submission_envelope, create_text_submission
 from app.services.booking_code_adapters import BookingCodeAdapterRegistry
+from app.services.booking_code_conversion import convert_booking_code
 from app.services.bet_slip_portability import plan_bookmaker_portability
 from app.services.portability_mappings import PortabilityMappingRegistry
 from app.services.stored_portability import build_verified_stored_destination_offers
@@ -238,6 +239,71 @@ def bet_slip_reconstruction(payload: dict[str, Any]):
         raise _bad_request(ValueError(str(exc))) from exc
 
 
+
+
+
+@router.post("/bet-slips/convert-booking-code")
+def convert_bookmaker_booking_code(payload: dict[str, Any]):
+    """Convert a source code only when reviewed adapters and every identity/offer gate pass.
+
+    Do not expose this experimental endpoint publicly until API authentication,
+    authorisation, quotas and privacy controls are deployed.
+    """
+    try:
+        source_operator_id = payload["source_operator_id"]
+        destination_operator_id = payload["destination_operator_id"]
+        max_age_seconds = payload.get("max_age_seconds", 900)
+        snapshot_limit = payload.get("snapshot_limit", 5000)
+        if isinstance(max_age_seconds, bool) or not isinstance(max_age_seconds, int):
+            raise ValueError("max_age_seconds must be an integer")
+        if not 30 <= max_age_seconds <= 86400:
+            raise ValueError("max_age_seconds must be between 30 and 86400")
+        if isinstance(snapshot_limit, bool) or not isinstance(snapshot_limit, int):
+            raise ValueError("snapshot_limit must be an integer")
+        if not 1 <= snapshot_limit <= 20000:
+            raise ValueError("snapshot_limit must be between 1 and 20000")
+
+        def load_destination_offers(canonical_legs):
+            links = bookmaker_directory.list_source_links(destination_operator_id)
+            verified_links = [
+                item for item in links
+                if item.get("verification_status") == "verified"
+            ]
+            providers = sorted({
+                str(item["provider_id"]).strip().casefold()
+                for item in verified_links if item.get("provider_id")
+            })
+            snapshots = (
+                market_snapshot_store.recent_snapshots(providers, limit=snapshot_limit)
+                if providers else []
+            )
+            return build_verified_stored_destination_offers(
+                source_bookmaker_id=source_operator_id,
+                destination_bookmaker_id=destination_operator_id,
+                source_legs=canonical_legs,
+                snapshots=snapshots,
+                verified_source_links=verified_links,
+                verified_mappings=portability_mapping_registry.list_mappings(
+                    verification_status="verified", limit=5000
+                ),
+                settlement_profiles=settlement_rule_registry.list_profiles(),
+                max_age_seconds=max_age_seconds,
+            )
+
+        result = convert_booking_code(
+            source_operator_id=source_operator_id,
+            destination_operator_id=destination_operator_id,
+            source_booking_code=payload["source_booking_code"],
+            adapter_registry=booking_code_adapter_registry,
+            mapping_registry=portability_mapping_registry,
+            destination_offer_loader=load_destination_offers,
+            stake=payload.get("stake"),
+        )
+        result["snapshot_limit"] = snapshot_limit
+        result["freshness_threshold_seconds"] = max_age_seconds
+        return result
+    except (KeyError, TypeError, ValueError) as exc:
+        raise _bad_request(ValueError(str(exc))) from exc
 
 
 @router.get("/bet-slips/booking-code-adapters")

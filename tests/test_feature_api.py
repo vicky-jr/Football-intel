@@ -181,3 +181,24 @@ def test_booking_code_adapter_api_starts_empty_and_blocks_conversion_readiness()
  assert readiness.json()["status"] == "blocked"
  assert "verified_source_decoder_unavailable" in readiness.json()["blockers"]
  assert "verified_destination_encoder_unavailable" in readiness.json()["blockers"]
+
+def test_booking_code_conversion_endpoint_blocks_without_registered_adapters_and_does_not_echo_code():
+ secret_code = "DO-NOT-ECHO-THIS-SOURCE-CODE"
+ response = client.post("/api/v1/bet-slips/convert-booking-code", json={
+     "source_operator_id": "source-operator",
+     "destination_operator_id": "destination-operator",
+     "source_booking_code": secret_code,
+ })
+ assert response.status_code == 200
+ assert response.json()["status"] == "blocked_adapter_support"
+ assert secret_code not in response.text
+ assert response.json()["booking_code_generation"]["destination_booking_code"] is None
+
+
+def test_booking_code_conversion_endpoint_validates_source_code_and_snapshot_window():
+ response = client.post("/api/v1/bet-slips/convert-booking-code", json={
+     "source_operator_id": "source-operator",
+     "destination_operator_id": "destination-operator",
+     "source_booking_code": " ",
+ })
+ assert response.status_code == 422
