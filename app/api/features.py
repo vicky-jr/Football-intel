@@ -20,6 +20,7 @@ from app.services.backtesting import chronological_split, evaluate_forecasts
 from app.services.bet_slip import reconstruct_bet_slip
 from app.services.bet_slip_submission import create_submission_envelope, create_text_submission
 from app.services.selection_drafts import parse_selection_drafts, resolve_confirmed_native_selections
+from app.services.fixture_discovery import search_stored_fixture_candidates
 from app.services.booking_code_adapters import BookingCodeAdapterRegistry
 from app.services.booking_code_conversion import convert_booking_code
 from app.services.manage_bet_codes import ManageBetCodesClient, ManageBetCodesError
@@ -68,6 +69,7 @@ def feature_catalogue():
             "optional Tesseract screenshot OCR and OCR-text bet-slip reconstruction",
             "mode-aware text/image submission intake with source fingerprints and conservative interpretation envelopes",
             "explicit-format selection draft parsing and all-or-nothing confirmed native-leg resolution",
+            "ranked fixture and market candidate discovery from locally persisted provider snapshots",
             "bookmaker-specific booking-code decoder/encoder contract with verification-gated capability registry",
             "optional consent-gated Manage Bet Codes third-party booking-code conversion client",
             "canonical bet-slip portability planning with event, market, settlement and freshness gates",
@@ -428,6 +430,26 @@ async def bet_slip_image_submission(
     except ValueError as exc:
         raise _bad_request(exc) from exc
 
+
+
+
+@router.post("/bet-slips/fixtures/search")
+def search_bet_slip_fixtures(payload: dict[str, Any]):
+    """Search provider events with persisted market snapshots for user review."""
+    try:
+        return search_stored_fixture_candidates(
+            store=market_snapshot_store,
+            event_description=payload["event_description"],
+            sport=payload.get("sport"),
+            competition=payload.get("competition"),
+            start_time=payload.get("start_time"),
+            providers=payload.get("providers"),
+            limit=int(payload.get("limit", 10)),
+            minimum_score=float(payload.get("minimum_score", 0.35)),
+            max_snapshot_age_seconds=int(payload.get("max_snapshot_age_seconds", 900)),
+        )
+    except (KeyError, TypeError, ValueError) as exc:
+        raise _bad_request(ValueError(str(exc))) from exc
 
 
 @router.post("/bet-slips/submissions/selection-drafts")

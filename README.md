@@ -53,6 +53,11 @@ to predict the next independent outcome.
   endpoint currently performs OCR only; it does not visually identify fixtures or make
   predictions. These are intake foundations, not deployed AI analysis or durable user
   submission history.
+- **Stored fixture discovery:** searches provider events with locally persisted market
+  snapshots, ranks team/fixture candidates using participant, competition and optional
+  kickoff similarity, and returns source IDs, available market/selection IDs, odds evidence
+  and snapshot freshness. Every candidate requires user confirmation; the search is not a
+  global live fixture catalogue and never invents missing events.
 - **Selection-draft review:** a strict pipe-delimited note parser turns explicit
   `event | market | selection | odds [| period]` rows into unconfirmed drafts. Free-form
   lines are retained as unresolved rather than guessed. A separate all-or-nothing endpoint
@@ -166,6 +171,7 @@ are optional; use IDs returned by the discovery feed rather than guessing them.
 - `/api/v1/alerts`: persistent price alert rules, cooldown evaluation, enable/disable and alert history.
 - `/api/v1/bet-slips/ocr`, `/api/v1/bet-slips/reconstruct`: screenshot OCR and supplied-text reconstruction.
 - `/api/v1/bet-slips/submissions/selection-drafts`: parse explicit `event | market | selection | odds [| period]` rows into reviewable drafts; ambiguous lines are retained for correction.
+- `/api/v1/bet-slips/fixtures/search`: search stored provider fixture/market evidence and rank candidates; all candidates require explicit user confirmation.
 - `/api/v1/bet-slips/selections/resolve-confirmed`: resolve user-confirmed provider event/market/selection IDs only through verified mappings; canonical legs are returned only when every selection resolves.
 - `/api/v1/bet-slips/submissions/text`, `/api/v1/bet-slips/submissions/image`: mode-aware intake using `my_selections`, `ai_predictions` or `improve_selections`; image intake currently provides OCR and a source fingerprint only.
 - `/api/v1/bet-slips/booking-code-adapters`, `/api/v1/bet-slips/booking-code-adapters/conversion-readiness`: reviewed adapter capabilities and decoder/encoder readiness; no real adapters are registered yet.

@@ -209,3 +209,18 @@ provider inventory, direct linking of OCR rows to user-confirmed candidates, ric
 sport-specific market parsers and a combined user-facing slip review experience. This
 is not visual AI fixture recognition or an AI prediction service.
 
+
+## Stored fixture discovery
+
+Implemented foundation: a fixture search service queries provider events with persisted
+market snapshots, extracts participants from provider-native fields where available,
+ranks candidate fixtures using team names and optional competition/kickoff context, and
+returns source IDs plus the latest stored market, selection and odds evidence. Snapshot
+age is reported as fresh, stale or unknown. Even strong matches are labelled
+`requires_user_confirmation`; no canonical event link is created automatically.
+
+Remaining: broaden supported provider-specific participant layouts, connect an interactive
+correction UI to current global fixture inventory, add event reschedule/neutral venue and
+multi-leg ambiguity workflows, and refresh quotes before any final bookmaker slip review.
+Search results cover only fixtures present in local persisted provider snapshots.
+

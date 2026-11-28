@@ -299,3 +299,23 @@ def test_confirmed_selection_resolution_api_requires_explicit_confirmation():
  assert response.status_code == 200
  assert response.json()["legs"][0]["status"] == "awaiting_user_confirmation"
  assert response.json()["canonical_legs"] is None
+
+def test_fixture_search_api_returns_empty_when_no_persisted_fixture_matches(monkeypatch):
+ class EmptyStore:
+  def fixture_candidates(self, **kwargs):
+   return []
+ monkeypatch.setattr("app.api.features.market_snapshot_store", EmptyStore())
+ response = client.post("/api/v1/bet-slips/fixtures/search", json={
+     "event_description": "Arsenal vs Chelsea",
+     "sport": "football",
+ })
+ assert response.status_code == 200
+ assert response.json()["status"] == "no_stored_fixture_candidates"
+ assert response.json()["candidates"] == []
+
+
+def test_fixture_search_api_rejects_invalid_event_query():
+ response = client.post("/api/v1/bet-slips/fixtures/search", json={
+     "event_description": " ",
+ })
+ assert response.status_code == 422

@@ -454,6 +454,93 @@ class SQLiteMarketStore:
             }
             for row in rows
         ]
+    def fixture_candidates(
+        self,
+        *,
+        providers: list[str] | None = None,
+        sport: str | None = None,
+        limit: int = 2000,
+    ) -> list[dict[str, Any]]:
+        """Return each stored event's latest market snapshot and observation count."""
+        if not 1 <= limit <= 20000:
+            raise ValueError("limit must be between 1 and 20000")
+        if providers is not None:
+            if not isinstance(providers, list) or not providers or len(providers) > 100:
+                raise ValueError("providers must contain between 1 and 100 IDs")
+            if any(not isinstance(item, str) or not item.strip() for item in providers):
+                raise ValueError("providers must contain non-empty strings")
+            provider_values = sorted({item.strip().casefold() for item in providers})
+        else:
+            provider_values = []
+        clauses = []
+        params: list[Any] = []
+        if provider_values:
+            placeholders = ",".join("?" for _ in provider_values)
+            clauses.append(f"lower(pe.provider) IN ({placeholders})")
+            params.extend(provider_values)
+        if sport is not None:
+            if not isinstance(sport, str) or not sport.strip():
+                raise ValueError("sport must be non-empty text")
+            clauses.append("lower(pe.sport) = ?")
+            params.append(sport.strip().casefold())
+        where = " WHERE " + " AND ".join(clauses) if clauses else ""
+        params.append(limit)
+        with self._connection() as connection:
+            rows = connection.execute(
+                f"""
+                WITH ranked_snapshots AS (
+                    SELECT
+                        ms.id, ms.scan_id, ms.provider, ms.source_event_id,
+                        ms.captured_at, ms.markets_json,
+                        COUNT(*) OVER (
+                            PARTITION BY ms.provider, ms.source_event_id
+                        ) AS snapshot_count,
+                        ROW_NUMBER() OVER (
+                            PARTITION BY ms.provider, ms.source_event_id
+                            ORDER BY ms.captured_at DESC, ms.id DESC
+                        ) AS row_number
+                    FROM market_snapshots AS ms
+                )
+                SELECT
+                    pe.provider, pe.source_event_id, pe.sport, pe.competition,
+                    pe.name, pe.start_time, pe.status, pe.raw_json, pe.last_seen_at,
+                    rs.id AS snapshot_id, rs.scan_id, rs.captured_at,
+                    rs.markets_json, rs.snapshot_count
+                FROM provider_events AS pe
+                JOIN ranked_snapshots AS rs
+                  ON rs.provider = pe.provider
+                 AND rs.source_event_id = pe.source_event_id
+                 AND rs.row_number = 1
+                {where}
+                ORDER BY
+                    CASE WHEN pe.start_time IS NULL THEN 1 ELSE 0 END,
+                    pe.start_time ASC, rs.captured_at DESC
+                LIMIT ?
+                """,
+                params,
+            ).fetchall()
+        return [
+            {
+                "provider": row["provider"],
+                "source_event_id": row["source_event_id"],
+                "sport": row["sport"],
+                "competition": row["competition"],
+                "name": row["name"],
+                "start_time": row["start_time"],
+                "status": row["status"],
+                "raw": json.loads(row["raw_json"]),
+                "last_seen_at": row["last_seen_at"],
+                "latest_snapshot": {
+                    "snapshot_id": row["snapshot_id"],
+                    "scan_id": row["scan_id"],
+                    "captured_at": row["captured_at"],
+                    "snapshot_count": row["snapshot_count"],
+                    "markets": json.loads(row["markets_json"]),
+                },
+            }
+            for row in rows
+        ]
+
     def selection_price_history(
         self,
         provider: str,
