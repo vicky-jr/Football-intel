@@ -44,6 +44,7 @@ from app.services.odds_comparison import compare_bookmaker_odds
 from app.services.responsible_gambling import RiskLimits, evaluate_risk
 from app.services.risk_ledger import RiskLedger
 from app.services.specialists import aggregate_specialist_assessments
+from app.security import AUTH_REQUIRED
 
 DB_PATH = os.getenv("FOOTBALL_INTEL_DB_PATH", "data/football_intel.sqlite3")
 workspace_store = AnalystWorkspaceStore(DB_PATH)
@@ -60,6 +61,44 @@ router = APIRouter(prefix="/api/v1", tags=["extended-intelligence"])
 
 def _bad_request(exc: ValueError) -> HTTPException:
     return HTTPException(status_code=422, detail=str(exc))
+
+
+def _owner_from_request(request: Request, supplied_owner_id: str | None = None) -> str:
+    """Authenticated account identity always overrides caller-supplied owner identifiers."""
+    user = getattr(request.state, "user", None)
+    if isinstance(user, dict) and user.get("user_id"):
+        return str(user["user_id"])
+    if AUTH_REQUIRED:
+        raise HTTPException(status_code=401, detail="authentication_required")
+    if not isinstance(supplied_owner_id, str) or not supplied_owner_id.strip():
+        raise _bad_request(ValueError("owner_id is required in local development mode"))
+    return supplied_owner_id.strip()
+
+
+def _assert_project_access(request: Request, project_id: str) -> None:
+    user = getattr(request.state, "user", None)
+    if not isinstance(user, dict):
+        if AUTH_REQUIRED:
+            raise HTTPException(status_code=401, detail="authentication_required")
+        return
+    owner_id = workspace_store.project_owner(project_id)
+    if owner_id is None or owner_id != user.get("user_id"):
+        # Use 404 for both absent and foreign projects to avoid ownership disclosure.
+        raise HTTPException(status_code=404, detail="project not found")
+
+
+def _assert_alert_access(request: Request, rule_id: str) -> None:
+    user = getattr(request.state, "user", None)
+    if not isinstance(user, dict):
+        if AUTH_REQUIRED:
+            raise HTTPException(status_code=401, detail="authentication_required")
+        return
+    try:
+        rule = alert_store.get_rule(rule_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="alert rule not found") from exc
+    if rule.get("owner_id") != user.get("user_id"):
+        raise HTTPException(status_code=404, detail="alert rule not found")
 
 
 @router.get("/features")
@@ -144,10 +183,10 @@ def model_backtest(payload: dict[str, Any]):
 
 
 @router.post("/alerts/rules")
-def create_market_alert_rule(payload: dict[str, Any]):
+def create_market_alert_rule(payload: dict[str, Any], request: Request):
     try:
         return alert_store.create_rule(
-            owner_id=payload["owner_id"],
+            owner_id=_owner_from_request(request, payload.get("owner_id")),
             provider_id=payload["provider_id"],
             comparable_market_key=payload["comparable_market_key"],
             threshold_percent=float(payload.get("threshold_percent", 5.0)),
@@ -158,13 +197,14 @@ def create_market_alert_rule(payload: dict[str, Any]):
 
 
 @router.get("/alerts/rules")
-def list_market_alert_rules(owner_id: str):
-    return {"rules": alert_store.list_rules(owner_id)}
+def list_market_alert_rules(request: Request, owner_id: str | None = None):
+    return {"rules": alert_store.list_rules(_owner_from_request(request, owner_id))}
 
 
 @router.post("/alerts/rules/{rule_id}/enabled")
-def set_market_alert_rule_enabled(rule_id: str, payload: dict[str, Any]):
+def set_market_alert_rule_enabled(rule_id: str, payload: dict[str, Any], request: Request):
     try:
+        _assert_alert_access(request, rule_id)
         enabled = payload["enabled"]
         if not isinstance(enabled, bool):
             raise ValueError("enabled must be a boolean")
@@ -177,8 +217,9 @@ def set_market_alert_rule_enabled(rule_id: str, payload: dict[str, Any]):
 
 
 @router.post("/alerts/rules/{rule_id}/evaluate")
-def evaluate_persisted_alert_rule(rule_id: str, payload: dict[str, Any]):
+def evaluate_persisted_alert_rule(rule_id: str, payload: dict[str, Any], request: Request):
     try:
+        _assert_alert_access(request, rule_id)
         rule = alert_store.get_rule(rule_id)
         if payload.get("provider_id") not in (None, rule["provider_id"]):
             raise ValueError("provider_id does not match the saved alert rule")
@@ -206,9 +247,9 @@ def evaluate_persisted_alert_rule(rule_id: str, payload: dict[str, Any]):
 
 
 @router.get("/alerts/events")
-def list_market_alert_events(owner_id: str, limit: int = 100):
+def list_market_alert_events(request: Request, owner_id: str | None = None, limit: int = 100):
     try:
-        return {"events": alert_store.list_events(owner_id, limit)}
+        return {"events": alert_store.list_events(_owner_from_request(request, owner_id), limit)}
     except ValueError as exc:
         raise _bad_request(exc) from exc
 
@@ -678,10 +719,10 @@ def responsible_gambling_check(payload: dict[str, Any]):
 
 
 @router.post("/risk/records")
-def record_risk_entry(payload: dict[str, Any]):
+def record_risk_entry(payload: dict[str, Any], request: Request):
     try:
         return risk_ledger.record(
-            user_id=payload["user_id"],
+            user_id=_owner_from_request(request, payload.get("user_id")),
             occurred_at=payload["occurred_at"],
             stake=float(payload["stake"]),
             status=payload["status"],
@@ -693,8 +734,8 @@ def record_risk_entry(payload: dict[str, Any]):
 
 
 @router.get("/risk/{user_id}/summary")
-def risk_summary(user_id: str, since: str):
-    return risk_ledger.summary(user_id, since)
+def risk_summary(user_id: str, since: str, request: Request):
+    return risk_ledger.summary(_owner_from_request(request, user_id), since)
 
 
 @router.post("/games/analyse")
@@ -812,23 +853,25 @@ def historical_event_results(canonical_event_id: str):
 
 
 @router.post("/workspaces/projects")
-def create_analyst_project(payload: dict[str, Any]):
+def create_analyst_project(payload: dict[str, Any], request: Request):
     try:
         return workspace_store.create_project(
-            payload["owner_id"], payload["name"], payload.get("description", "")
+            _owner_from_request(request, payload.get("owner_id")),
+            payload["name"], payload.get("description", "")
         )
     except (KeyError, ValueError) as exc:
         raise _bad_request(ValueError(str(exc))) from exc
 
 
 @router.get("/workspaces/projects")
-def list_analyst_projects(owner_id: str):
-    return {"projects": workspace_store.list_projects(owner_id)}
+def list_analyst_projects(request: Request, owner_id: str | None = None):
+    return {"projects": workspace_store.list_projects(_owner_from_request(request, owner_id))}
 
 
 @router.post("/workspaces/projects/{project_id}/notes")
-def add_analyst_note(project_id: str, payload: dict[str, Any]):
+def add_analyst_note(project_id: str, payload: dict[str, Any], request: Request):
     try:
+        _assert_project_access(request, project_id)
         return workspace_store.add_note(
             project_id, payload["title"], payload["body"], payload.get("evidence_ids", [])
         )
@@ -839,13 +882,15 @@ def add_analyst_note(project_id: str, payload: dict[str, Any]):
 
 
 @router.get("/workspaces/projects/{project_id}/notes")
-def list_analyst_notes(project_id: str):
+def list_analyst_notes(project_id: str, request: Request):
+    _assert_project_access(request, project_id)
     return {"notes": workspace_store.list_notes(project_id)}
 
 
 @router.post("/workspaces/projects/{project_id}/watchlist")
-def add_analyst_watchlist_item(project_id: str, payload: dict[str, Any]):
+def add_analyst_watchlist_item(project_id: str, payload: dict[str, Any], request: Request):
     try:
+        _assert_project_access(request, project_id)
         return workspace_store.add_watchlist_item(
             project_id, payload["item_key"], payload["item_type"], payload["label"]
         )
@@ -856,5 +901,6 @@ def add_analyst_watchlist_item(project_id: str, payload: dict[str, Any]):
 
 
 @router.get("/workspaces/projects/{project_id}/watchlist")
-def list_analyst_watchlist(project_id: str):
+def list_analyst_watchlist(project_id: str, request: Request):
+    _assert_project_access(request, project_id)
     return {"items": workspace_store.list_watchlist(project_id)}

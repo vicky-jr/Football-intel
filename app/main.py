@@ -16,6 +16,8 @@ from app.services.data_quality import assess_market_freshness
 from app.services.settlement_rules import compare_settlement_profiles
 from app.api.features import router as feature_router, settlement_rule_registry
 from app.api.bookmakers import router as bookmaker_router, configure_market_store
+from app.api.auth import router as auth_router, auth_store
+from app.security import AUTH_REQUIRED, AuthenticationMiddleware
 
 market_taxonomy = MarketTaxonomyRegistry()
 market_store = SQLiteMarketStore(
@@ -33,6 +35,12 @@ app = FastAPI(
 )
 
 
+app.add_middleware(
+    AuthenticationMiddleware,
+    auth_store=auth_store,
+    auth_required=AUTH_REQUIRED,
+)
+
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
@@ -43,6 +51,7 @@ def slip_review_workspace():
     return FileResponse(STATIC_DIR / "index.html")
 
 
+app.include_router(auth_router)
 app.include_router(feature_router)
 app.include_router(bookmaker_router)
 
@@ -54,6 +63,7 @@ def root():
         "version": app.version,
         "docs": "/docs",
         "app": "/app",
+        "authentication": "/api/v1/auth/config",
         "coverage": "/api/v1/coverage",
     }
 
