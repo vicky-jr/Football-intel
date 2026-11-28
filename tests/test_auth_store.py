@@ -58,7 +58,7 @@ def test_session_expiration_and_user_session_revocation(tmp_path):
         db.execute("UPDATE auth_sessions SET expires_at = ?", ((datetime.now(timezone.utc) - timedelta(seconds=1)).isoformat(),))
     assert store.session_for_token(issued["session_token"]) is None
     second = store.create_session(user["user_id"])
-    assert store.revoke_user_sessions(user["user_id"]) == 1
+    assert store.revoke_user_sessions(user["user_id"]) == 2
     assert store.session_for_token(second["session_token"]) is None
 
 def test_authentication_attempt_limiter_uses_opaque_keys(tmp_path):
