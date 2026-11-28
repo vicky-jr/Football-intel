@@ -352,6 +352,9 @@ def test_confirm_stored_fixture_selection_api_requires_fresh_evidence_and_explic
    "source_market_id": "market-1", "source_selection_id": "home",
    "source_book_id": "book-1", "user_confirmed": True,
   }
+  preview = client.post("/api/v1/bet-slips/fixtures/review-selection", json=payload)
+  assert preview.status_code == 200
+  assert preview.json()["status"] == "selection_review_ready", preview.json()
   response = client.post("/api/v1/bet-slips/fixtures/confirm-selection", json=payload)
   assert response.status_code == 200
   assert response.json()["status"] == "ready_for_destination_offer_check"
