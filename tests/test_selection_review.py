@@ -45,7 +45,7 @@ def test_selection_review_returns_exact_native_identity_and_requires_confirmatio
 
 
 def test_selection_review_rejects_stale_and_suspended_quotes(tmp_path):
-    stale = _store_with_snapshot(tmp_path, captured="2026-11-28T16:00:00+00:00")
+    stale = _store_with_snapshot(stale_dir, captured="2026-11-28T16:00:00+00:00")
     result = preview_stored_market_selection(
         store=stale, provider_id="feed-a", source_event_id="event-1",
         source_market_id="market-1", source_selection_id="home", now=NOW,
@@ -123,7 +123,7 @@ def test_confirmation_rechecks_latest_snapshot_then_requires_verified_mapping(tm
     class VerifiedRegistry:
         def resolve_native_leg(self, **kwargs):
             assert kwargs["provider_id"] == "feed-a"
-            assert kwargs["source_book_id"] if "source_book_id" in kwargs else True
+            assert kwargs["source_event_id"] == "event-1"
             return {
                 "status": "resolved",
                 "mapping_status": "verified",
@@ -156,7 +156,11 @@ def test_confirmation_never_resolves_unconfirmed_or_stale_selection(tmp_path):
         def resolve_native_leg(self, **kwargs):
             raise AssertionError("blocked selections must not reach mapping resolution")
 
-    fresh = _store_with_snapshot(tmp_path)
+    fresh_dir = tmp_path / "fresh"
+    stale_dir = tmp_path / "stale"
+    fresh_dir.mkdir()
+    stale_dir.mkdir()
+    fresh = _store_with_snapshot(fresh_dir)
     pending = confirm_stored_market_selection(
         store=fresh, mapping_registry=UnusedRegistry(),
         provider_id="feed-a", source_event_id="event-1",
