@@ -12,7 +12,7 @@ NOW = datetime(2026, 11, 28, 18, 0, tzinfo=timezone.utc)
 
 def _store_with_snapshot(tmp_path, *, market_status="active", captured="2026-11-28T17:55:00+00:00"):
     store = SQLiteMarketStore(tmp_path / "review.sqlite3")
-    store.start_scan("scan-1", "feed-a", "2026-11-28", "prematch", captured)
+    store.start_scan(f"scan-{market_status}-{captured}", "feed-a", "2026-11-28", "prematch", captured)
     event = ProviderEvent("feed-a", "event-1", "football", "Premier League",
                           "Arsenal v Chelsea", "2026-11-28T20:00:00Z", "scheduled")
     store.record_event(event, captured)
@@ -64,22 +64,26 @@ def test_selection_review_rejects_stale_and_suspended_quotes(tmp_path):
 
 def test_selection_review_requires_exact_bookmaker_when_market_id_collides(tmp_path):
     store = _store_with_snapshot(tmp_path)
-    snapshot = store.snapshots_for_event("feed-a", "event-1")[0]
-    markets = snapshot["markets"]
-    markets.append({**markets[0], "source_book_id": "book-2", "source_book_name": "Other Book"})
-    # Replace the fixture's stored snapshot through a separate event/scan to retain immutability.
     store.start_scan("scan-2", "feed-a", "2026-11-28", "prematch", "2026-11-28T17:56:00+00:00")
     from app.services.market_inventory import EventMarketSnapshot
     from app.providers.base import ProviderMarket, ProviderSelection
-    market = ProviderMarket(
-        provider="feed-a", source_event_id="event-1", source_market_id="market-1",
-        name="Match Result", period="90min", line=None, status="active",
-        selections=[ProviderSelection("home", "Arsenal", 1.8)],
-        source_book_id="book-2", source_book_name="Other Book",
+    markets = (
+        ProviderMarket(
+            provider="feed-a", source_event_id="event-1", source_market_id="market-1",
+            name="Match Result", period="90min", line=None, status="active",
+            selections=[ProviderSelection("home", "Arsenal", 1.8)],
+            source_book_id="book-1", source_book_name="Example Book",
+        ),
+        ProviderMarket(
+            provider="feed-a", source_event_id="event-1", source_market_id="market-1",
+            name="Match Result", period="90min", line=None, status="active",
+            selections=[ProviderSelection("home", "Arsenal", 1.9)],
+            source_book_id="book-2", source_book_name="Other Book",
+        ),
     )
     store.record_snapshot(EventMarketSnapshot(
         "feed-a", "event-1", datetime(2026, 11, 28, 17, 56, tzinfo=timezone.utc),
-        (market,),
+        markets,
     ), "scan-2")
     result = preview_stored_market_selection(
         store=store, provider_id="feed-a", source_event_id="event-1",
@@ -87,6 +91,14 @@ def test_selection_review_requires_exact_bookmaker_when_market_id_collides(tmp_p
     )
     assert result["status"] == "ambiguous_market_identity"
     assert result["matching_market_count"] == 2
+
+    exact = preview_stored_market_selection(
+        store=store, provider_id="feed-a", source_event_id="event-1",
+        source_market_id="market-1", source_selection_id="home",
+        source_book_id="book-2", now=NOW,
+    )
+    assert exact["selection"]["source_book_id"] == "book-2"
+    assert exact["selection"]["odds_decimal"] == 1.9
 
 
 def test_selection_review_reports_missing_snapshot_and_invalid_ids(tmp_path):
