@@ -63,7 +63,16 @@ limits, SHA-256 image fingerprinting, in-memory image processing, OCR-token conf
 conservative line parsing, unparsed-line preservation, combined odds calculation and
 mandatory event/market verification flags.
 
-Remaining: host installation and operation of the Tesseract binary/language packs,
+A mode-aware intake envelope now accepts user notes and image OCR under three workflows:
+`my_selections`, `ai_predictions` and `improve_selections`. It returns a submission
+ID, SHA-256 source fingerprint, extracted text, parsed candidate selections and unresolved
+lines. The original note is echoed in the response; image bytes are processed in memory
+and are not retained. The endpoint explicitly reports downstream analysis as not run.
+
+Remaining: semantic fixture and market recognition from arbitrary layouts, event/market
+resolution, prediction and selection-review models, private persistent submission history,
+and the authenticated retention/deletion controls needed for multi-user operation.
+Host installation and operation of the Tesseract binary/language packs,
 image quality checks, multilingual tuning, malware scanning for any future persisted
 uploads, explicit consent UX, secure evidence retention, event/market resolution and
 bookmaker-specific bet-slip semantics. OCR text is not semantic verification.

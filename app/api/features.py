@@ -17,6 +17,7 @@ from app.services.settlement_store import PersistentSettlementRuleRegistry
 from app.services.analyst_workspace import AnalystWorkspaceStore
 from app.services.backtesting import chronological_split, evaluate_forecasts
 from app.services.bet_slip import reconstruct_bet_slip
+from app.services.bet_slip_submission import create_submission_envelope, create_text_submission
 from app.services.bet_slip_portability import plan_bookmaker_portability
 from app.services.portability_mappings import PortabilityMappingRegistry
 from app.services.stored_portability import build_verified_stored_destination_offers
@@ -59,6 +60,7 @@ def feature_catalogue():
             "chronological backtesting and calibration metrics",
             "persisted threshold alert rules, cooldowns and alert history",
             "optional Tesseract screenshot OCR and OCR-text bet-slip reconstruction",
+            "mode-aware text/image submission intake with source fingerprints and conservative interpretation envelopes",
             "canonical bet-slip portability planning with event, market, settlement and freshness gates",
             "stored destination-offer discovery using verified bookmaker, event, market and selection mappings",
             "persistent versioned settlement-rule profiles",
@@ -72,6 +74,8 @@ def feature_catalogue():
         "integration_gaps": [
             "verified live bookmaker feeds and official result sources",
             "host-installed Tesseract runtime, OCR language tuning and consent workflow",
+            "visual fixture understanding, validated AI prediction and selection-improvement execution from user images or notes",
+            "authenticated, private and persistent user submission history with retention/deletion controls",
             "deployed specialist models or LLM agents",
             "notification delivery and persisted alert preferences",
             "user authentication and tenant isolation",
@@ -229,6 +233,58 @@ def bet_slip_reconstruction(payload: dict[str, Any]):
         )
     except (KeyError, ValueError) as exc:
         raise _bad_request(ValueError(str(exc))) from exc
+
+
+
+@router.post("/bet-slips/submissions/text")
+def bet_slip_text_submission(payload: dict[str, Any]):
+    """Create an auditable interpretation envelope for a user-supplied written note."""
+    try:
+        return create_text_submission(
+            payload["text"],
+            mode=payload["mode"],
+            source_bookmaker_id=payload.get("source_bookmaker_id"),
+            destination_bookmaker_id=payload.get("destination_bookmaker_id"),
+            stake=float(payload["stake"]) if payload.get("stake") is not None else None,
+        )
+    except (KeyError, TypeError, ValueError) as exc:
+        raise _bad_request(ValueError(str(exc))) from exc
+
+
+@router.post("/bet-slips/submissions/image")
+async def bet_slip_image_submission(
+    request: Request,
+    mode: str = Query(...),
+    source_bookmaker_id: str | None = Query(default=None),
+    destination_bookmaker_id: str | None = Query(default=None),
+    stake: float | None = Query(default=None, gt=0),
+):
+    """OCR an image and wrap its fingerprint and interpretation in a selected workflow mode."""
+    media_type = request.headers.get("content-type", "").split(";", 1)[0].strip().lower()
+    if media_type not in {"image/png", "image/jpeg", "image/webp"}:
+        raise HTTPException(status_code=415, detail="send a PNG, JPEG or WebP image")
+    image_bytes = await request.body()
+    try:
+        parsed = TesseractBetSlipOCR().extract_and_reconstruct(image_bytes, stake=stake)
+        image_format = str(parsed.get("image_metadata", {}).get("format", "")).upper()
+        expected_media_type = {"PNG": "image/png", "JPEG": "image/jpeg", "WEBP": "image/webp"}.get(image_format)
+        if expected_media_type != media_type:
+            raise ValueError("declared content type does not match the decoded image format")
+        extracted_text = parsed.get("extracted_text", "")
+        return create_submission_envelope(
+            mode=mode,
+            source_type="image",
+            source_sha256=parsed.get("image_sha256"),
+            extracted_text=extracted_text,
+            parsed_result=parsed,
+            media_type=media_type,
+            source_bookmaker_id=source_bookmaker_id,
+            destination_bookmaker_id=destination_bookmaker_id,
+        )
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise _bad_request(exc) from exc
 
 
 @router.get("/bet-slips/mappings")

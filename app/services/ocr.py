@@ -65,6 +65,7 @@ class TesseractBetSlipOCR:
             extracted_text,image_sha256=hashlib.sha256(image_bytes).hexdigest(),stake=stake
         )
         result["extraction_method"]="tesseract_ocr"
+        result["extracted_text"]=extracted_text
         result["image_metadata"]={"format":image_format,"width":width,"height":height,
                                   "bytes":len(image_bytes)}
         result["mean_ocr_token_confidence"]=(

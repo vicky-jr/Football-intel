@@ -145,3 +145,25 @@ def test_provider_health_api_reports_observed_health_and_unknown_provider(monkey
  assert missing.status_code == 404
  invalid = client.get("/api/v1/providers/health?stale_after_seconds=0")
  assert invalid.status_code == 422
+
+def test_mode_aware_text_submission_api_preserves_user_note_and_stops_before_code_generation():
+ source = "Arsenal win @ 1.80\\nunclear second pick"
+ result = client.post("/api/v1/bet-slips/submissions/text", json={
+     "text": source,
+     "mode": "my_selections",
+     "destination_bookmaker_id": "operator-demo",
+ }).json()
+ assert result["status"] == "intake_complete"
+ assert result["source_evidence"]["extracted_text"] == source
+ assert result["workflow_mode"] == "my_selections"
+ assert result["interpretation"]["selection_count"] == 1
+ assert result["downstream_actions"]["booking_code_generation"] == "not_available"
+ assert result["downstream_actions"]["bet_placement"] == "not_supported"
+
+
+def test_mode_aware_text_submission_rejects_unknown_mode():
+ response = client.post("/api/v1/bet-slips/submissions/text", json={
+     "text": "Arsenal win",
+     "mode": "guess_for_me",
+ })
+ assert response.status_code == 422

@@ -47,6 +47,12 @@ to predict the next independent outcome.
 - **Bet-slip intelligence:** includes an optional Tesseract/Pillow screenshot OCR endpoint and
   a text parser that preserves unparsed lines. It requires the Tesseract system executable;
   images are processed in memory and not retained by the endpoint.
+- **User-directed bet-slip intake:** mode-aware text and image submission endpoints support
+  `my_selections`, `ai_predictions` and `improve_selections`. They return a source
+  fingerprint, extracted text, parsed candidate lines and unresolved content. The image
+  endpoint currently performs OCR only; it does not visually identify fixtures or make
+  predictions. These are intake foundations, not deployed AI analysis or durable user
+  submission history.
 - **Cross-bookmaker bet-slip portability foundation:** canonical legs can be checked against
   destination offers using exact event, market, selection, period and line identity, plus
   event verification, market mapping, settlement comparability, market-open and freshness
@@ -138,6 +144,7 @@ are optional; use IDs returned by the discovery feed rather than guessing them.
 - `/api/v1/models/backtest`: chronological forecast evaluation.
 - `/api/v1/alerts`: persistent price alert rules, cooldown evaluation, enable/disable and alert history.
 - `/api/v1/bet-slips/ocr`, `/api/v1/bet-slips/reconstruct`: screenshot OCR and supplied-text reconstruction.
+- `/api/v1/bet-slips/submissions/text`, `/api/v1/bet-slips/submissions/image`: mode-aware intake using `my_selections`, `ai_predictions` or `improve_selections`; image intake currently provides OCR and a source fingerprint only.
 - `/api/v1/bet-slips/portability-check`: canonical cross-bookmaker leg mapping against explicitly supplied offers.
 - `/api/v1/bet-slips/portability-check-stored`: destination discovery from stored observations, using verified bookmaker source links, verified event/market/selection mappings and uniquely matched verified settlement profiles. Prices are historical snapshots, not guaranteed live quotes.
 - `/api/v1/bet-slips/mappings`, `/api/v1/bet-slips/mappings/summary`: reviewed canonical event, market and selection identity mappings used as prerequisites for safe portability.
