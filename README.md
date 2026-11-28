@@ -1,1 +1,233 @@
-# Football-intel
+# Football Intel
+
+Football Intel is an experimental, bookmaker-agnostic, multi-sport market-analysis and
+sports-intelligence platform. It is being developed as a research product, not as a
+guaranteed-betting or automated wagering service.
+
+## Product mission
+
+The platform aims to study real sports markets and bookmaker-hosted proprietary games
+(virtual sports, crash games, wheels, dice and other formats) using authorised data,
+published rules and reproducible analysis. It preserves original source observations,
+builds a common market vocabulary, evaluates models chronologically and reports
+uncertainty rather than manufacturing confidence.
+
+The system does not claim access to bookmakers' private source code, trading models or
+random-number generators. Historical independent random outcomes are not a reliable way
+to predict the next independent outcome.
+
+## Current capability foundations
+
+- **Provider-neutral ingestion:** provider registry, bounded async discovery, partial
+  failure/coverage-warning reporting and timestamped SQLite market snapshots.
+- **Sportradar Prematch adapter:** documented v2 Books, Sports, Competition, Schedule
+  and Event Markets feed integration, pagination metadata, access-tier detection,
+  bookmaker-specific market snapshots and a mock end-to-end test. The connector is
+  implemented but no live API key or authorised live scan has yet been verified.
+- **Market identity:** versioned canonical definitions and explicit provider mappings.
+  Unknown markets remain unclassified; there are no production bookmaker mappings loaded.
+- **Settlement rules:** persistent, versioned rule profiles and semantic comparison.
+  Profiles submitted through the API are stored as unverified; official evidence review
+  is required before they can support comparisons.
+- **Cross-provider events:** candidate matching uses sport, participants, competition
+  and kickoff time. Ambiguous matches require review; global event linking is not yet a
+  durable approved workflow.
+- **Odds research:** decimal odds, reciprocal implied probabilities, best available
+  quoted price and proportional no-vig normalisation. Overround is shown only when a
+  complete mutually exclusive outcome set is attested.
+- **Historical evidence:** event results retain source name, URL, timestamp, verification
+  status and correction lineage. User-submitted API results are not marked verified.
+- **Market movement and alerts:** historical selection prices, threshold alert rules,
+  cooldown deduplication and stored alert events. Push/email/mobile notification delivery
+  is not implemented yet.
+- **Model evaluation:** chronological leakage checks, multiclass Brier score, log loss
+  and expected calibration error. No production-trained or calibrated model is claimed.
+- **Bookmaker behaviour:** descriptive summaries of observed price changes, suspensions,
+  first-observed mover share and follow-on behaviour, with sample-size gates.
+- **Bet-slip intelligence:** includes an optional Tesseract/Pillow screenshot OCR endpoint and
+  a text parser that preserves unparsed lines. It requires the Tesseract system executable;
+  images are processed in memory and not retained by the endpoint.
+- **User-directed bet-slip intake:** mode-aware text and image submission endpoints support
+  `my_selections`, `ai_predictions` and `improve_selections`. They return a source
+  fingerprint, extracted text, parsed candidate lines and unresolved content. The image
+  endpoint currently performs OCR only; it does not visually identify fixtures or make
+  predictions. These are intake foundations, not deployed AI analysis or durable user
+  submission history.
+- **Stored fixture discovery:** searches provider events with locally persisted market
+  snapshots, ranks team/fixture candidates using participant, competition and optional
+  kickoff similarity, and returns source IDs, available market/selection IDs, odds evidence
+  and snapshot freshness. Every candidate requires user confirmation; the search is not a
+  global live fixture catalogue and never invents missing events.
+- **Fixture selection review:** a read-only endpoint accepts exact provider event, market, selection and (when needed) bookmaker IDs, reloads the newest stored snapshot, checks quote age, timestamp validity, market state and odds shape, and returns an explicit review preview. A separate confirmation endpoint requires the exact bookmaker ID, a fresh selectable snapshot and explicit user confirmation before attempting verified event/market/selection mapping. A 30-second clock-skew tolerance avoids rejecting captures recorded just ahead of the API host clock. Neither endpoint generates bookmaker codes or places bets.
+- **Selection-draft review:** a strict pipe-delimited note parser turns explicit
+  `event | market | selection | odds [| period]` rows into unconfirmed drafts. Free-form
+  lines are retained as unresolved rather than guessed. A separate all-or-nothing endpoint
+  resolves provider-native IDs only after explicit user confirmation and verified event,
+  market and selection mappings. It returns canonical legs for the existing stored
+  destination-offer check; no booking code is generated at this stage.
+- **Booking-code conversion orchestrator:** an end-to-end workflow now sequences the
+  registered source decoder, verified native-to-canonical leg resolver, stored destination
+  offers/settlement checks and destination encoder. It refuses partial slips. Any produced
+  code is labelled pending bookmaker-side validation. The workflow is blocked by default
+  because no real adapters are registered.
+- **Booking-code adapter governance:** a bookmaker-specific decoder/encoder protocol and
+  verification-gated capability registry are defined. The registry starts empty and
+  requires reviewed format evidence plus confirmed authorisation before exposing any
+  decode/encode capability. No generic decoder or real bookmaker adapter is registered.
+- **Optional external code-conversion provider:** an HTTP client for the documented
+  Manage Bet Codes `POST /v1/convert` API is implemented with TLS, API-key header,
+  idempotency keys, strict full-slip/load-back verification, response sanitisation and
+  no local source-code persistence. It is disabled by default, requires an internal access
+  token and explicit per-request consent, and can incur 2 provider API credits per
+  successful target. It is a third-party service, not an official bookmaker API.
+- **Cross-bookmaker bet-slip portability foundation:** canonical legs can be checked against
+  destination offers using exact event, market, selection, period and line identity, plus
+  event verification, market mapping, settlement comparability, market-open and freshness
+  gates. A stored-observation workflow now discovers destination offers from persisted
+  snapshots only when bookmaker source links and event, market and selection mappings are
+  verified, and when both bookmakers have a unique verified comparable settlement profile.
+  Historical snapshots are freshness-gated and retain source evidence. The workflow returns
+  a portability plan only; bookmaker-specific booking-code decoding/encoding and live
+  destination validation are not implemented yet.
+- **Portability identity catalogue:** persistent provider-scoped event, market and
+  selection mappings begin as candidates and require a reviewer, timestamp and HTTPS
+  evidence to become verified. Their review history is append-only. Mapping writes remain
+  internal until authenticated administration and permissions are available.
+- **Responsible-gambling controls:** configured single-stake, daily-stake, exposure,
+  daily-loss, self-exclusion and cooling-off checks, plus a user-entered risk ledger.
+  The ledger is not connected to bookmaker accounts.
+- **Proprietary-game laboratory:** sample outcome frequencies, observed payout/stake
+  ratios, published RTP context and a SHA-256 seed-commitment consistency check.
+  Full game-outcome verification requires each game's published algorithm and inputs.
+- **Specialist research interface:** evidence-gated specialist assessments, conflict
+  reporting and abstention. Actual specialist AI models/agents have not been deployed.
+- **Confidence and analyst workspace:** transparent evidence-readiness scoring, local
+  projects, evidence-linked notes and watchlists. Authentication and tenant isolation
+  are still required before multi-user public deployment.
+
+See [the complete capability notes](docs/feature-suite.md), [market taxonomy](docs/market-taxonomy.md),
+[settlement rules](docs/settlement-rules.md), [data quality](docs/data-quality.md) and
+[the development roadmap](docs/development-roadmap.md).
+
+## Running locally
+
+Python 3.11 or 3.12 is exercised in CI.
+
+```bash
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+uvicorn app.main:app --reload
+```
+
+Open `/docs` for the interactive API reference. Screenshot OCR uses Pillow and pytesseract,
+  and also requires the Tesseract executable and suitable language data to be installed on the host.
+  The default SQLite database is
+`data/football_intel.sqlite3`. Set `FOOTBALL_INTEL_DB_PATH` to choose another path.
+The `data/` directory and SQLite database files are excluded from Git.
+
+## Verify Sportradar account access from GitHub
+
+1. Obtain an Odds Comparison API key directly from Sportradar.
+2. In GitHub, open **Settings → Secrets and variables → Actions**.
+3. Create a repository secret named `SPORTRADAR_ODDS_API_KEY` and paste the key there—not into a source file, issue, commit or ChatGPT message.
+4. Open the **Actions** tab, select **Check Sportradar account access**, choose the provisioned access level, and run the workflow.
+5. Inspect the run summary for authentication status, `X-Origin-Id` access tier and visible catalogue counts.
+
+The check makes only Books and Sports discovery requests. It does not collect event odds or
+print detailed bookmaker catalogues. OC Core access is enabled by Sportradar Support and
+must not be assumed from the presence of an API key.
+
+## First authorised Sportradar scan
+
+The Prematch adapter follows the documented Odds Comparison v2 feeds. It runs only when
+a server-side API key is configured. Credentials are never stored in Git. The access-check
+workflow above is the recommended first validation before running a scoped collection.
+
+```bash
+export SPORTRADAR_ODDS_API_KEY="your-server-side-key"
+export SPORTRADAR_ACCESS_LEVEL="trial"
+python scripts/collect_sportradar_prematch.py 2026-11-28 --sport-id "sr:sport:1" --competition-id "sr:competition:17"
+```
+
+Use `production` only when the account is provisioned for production. The scan reports
+the `X-Origin-Id` access tier and bookmaker count returned by that key. An `oc_us`
+response is not global-core access; OC Core must be enabled by Sportradar Support.
+The script stores raw Books/Sports/Competition discovery inventory, event records and
+bookmaker-specific market snapshots in local SQLite. The sport and competition filters
+are optional; use IDs returned by the discovery feed rather than guessing them.
+
+## API groups
+
+- `/api/v1/coverage`, `/api/v1/scans`: ingestion coverage and scan history.
+- `/api/v1/capabilities`, `/api/v1/providers/{provider_id}/capabilities`: observed source capability and scope reports.
+- `/api/v1/providers/health`, `/api/v1/providers/{provider_id}/health`: recorded provider scan health, staleness, duration and recurring failure stages. These are local scan metrics, not independent uptime probes.
+- `/api/v1/discovery/inventory`: raw Books, Sports and Competition discovery catalogue.
+- `/api/v1/integrations/sportradar/status`: local credential configuration status (no provider call).
+- `/api/v1/taxonomy/definitions`: canonical market definitions.
+- `/api/v1/settlement-rules`: settlement profiles.
+- `/api/v1/events/match`: candidate cross-provider event matching.
+- `/api/v1/odds/compare`: comparable quote calculations.
+- `/api/v1/models/backtest`: chronological forecast evaluation.
+- `/api/v1/alerts`: persistent price alert rules, cooldown evaluation, enable/disable and alert history.
+- `/api/v1/bet-slips/ocr`, `/api/v1/bet-slips/reconstruct`: screenshot OCR and supplied-text reconstruction.
+- `/api/v1/bet-slips/submissions/selection-drafts`: parse explicit `event | market | selection | odds [| period]` rows into reviewable drafts; ambiguous lines are retained for correction.
+- `/api/v1/bet-slips/fixtures/search`: search stored provider fixture/market evidence and rank candidates; all candidates require explicit user confirmation.
+- `/api/v1/bet-slips/fixtures/review-selection`: re-read the latest stored snapshot for one exact provider-native market/selection/bookmaker identity and return a freshness/status-gated preview.
+- `/api/v1/bet-slips/fixtures/confirm-selection`: recheck the latest snapshot and require explicit confirmation plus verified native identity mappings before returning one canonical leg.
+- `/api/v1/bet-slips/fixtures/confirm-selections`: recheck every leg in a multi-selection slip and return canonical legs only when every review, confirmation and mapping succeeds.
+- `/api/v1/bet-slips/selections/resolve-confirmed`: resolve user-confirmed provider event/market/selection IDs only through verified mappings; canonical legs are returned only when every selection resolves.
+- `/api/v1/bet-slips/submissions/text`, `/api/v1/bet-slips/submissions/image`: mode-aware intake using `my_selections`, `ai_predictions` or `improve_selections`; image intake currently provides OCR and a source fingerprint only.
+- `/api/v1/bet-slips/booking-code-adapters`, `/api/v1/bet-slips/booking-code-adapters/conversion-readiness`: reviewed adapter capabilities and decoder/encoder readiness; no real adapters are registered yet.
+- `/api/v1/bet-slips/convert-booking-code`: experimental end-to-end native conversion orchestrator; disabled by default and blocked until source and destination adapters are registered.
+- `/api/v1/bet-slips/convert-via-third-party`: optional Manage Bet Codes conversion route, disabled by default; requires `FOOTBALL_INTEL_ENABLE_MANAGE_BET_CODES=true`, `FOOTBALL_INTEL_MANAGE_BET_CODES_ACCESS_TOKEN`, `MANAGE_BET_CODES_API_KEY`, and per-request `allow_third_party_processing=true` consent.
+- `/api/v1/bet-slips/portability-check`: canonical cross-bookmaker leg mapping against explicitly supplied offers.
+- `/api/v1/bet-slips/portability-check-stored`: destination discovery from stored observations, using verified bookmaker source links, verified event/market/selection mappings and uniquely matched verified settlement profiles. Prices are historical snapshots, not guaranteed live quotes.
+- `/api/v1/bet-slips/mappings`, `/api/v1/bet-slips/mappings/summary`: reviewed canonical event, market and selection identity mappings used as prerequisites for safe portability.
+- `/api/v1/bet-slips/resolve-native-leg`: translate provider-native IDs into a canonical leg only when all event, market and selection mappings are verified.
+- `/api/v1/risk`: configured risk checks and user-entered records.
+- `/api/v1/games`: proprietary-game descriptive research.
+- `/api/v1/bookmakers/behaviour`: observable behaviour summaries.
+- `/api/v1/intelligence`: specialist aggregation and evidence confidence.
+- `/api/v1/results`: historical result records.
+- `/api/v1/workspaces`: local analyst projects, notes and watchlists.
+
+## Important production limitations
+
+No bookmaker feed or live result provider is currently verified. The Sportradar Prematch adapter has been implemented and tested using mocked API
+responses, but it has not yet completed a live authenticated scan. Account entitlements,
+the X-Origin-Id access tier, regional bookmaker coverage, terms, storage rights and
+redistribution rights must be confirmed before it is described as a live integrated source.
+The current Sportradar Prematch adapter handles competition-based and stage-based
+schedule discovery. Live odds, player-props and futures packages are not yet implemented.
+
+The API is an engineering MVP and is not production-secure for public multi-user use.
+Before deployment it needs authentication, role-based access control, tenant isolation,
+secret management, rate limiting, audit trails, privacy/retention controls, backups,
+monitoring and security review. Analyst workspace and user-entered risk records are
+currently local storage foundations, not secure account services.
+
+Native booking-code conversion is disabled unless explicitly enabled with `FOOTBALL_INTEL_ENABLE_BOOKING_CODE_CONVERSION=true`. Third-party conversion requires its separate enablement flag, internal access token, server-side API key and explicit per-request processing consent. These experimental endpoints must only be enabled behind authenticated and authorised access controls, rate limits and privacy protections.
+
+Push notifications, deployed specialist AI models,
+an immutable model registry, walk-forward training pipelines, live bookmaker adapters
+and production settlement verification remain future integration work. API request
+flags and user-provided material are not themselves proof that a source or rule is true.
+
+No guaranteed-win, guaranteed-profit, risk-free or next-RNG-outcome claims are made.
+
+
+## Global bookmaker directory
+
+The API exposes `GET /api/v1/bookmakers` as a seed directory of operators being
+tracked for discovery. Directory presence is **not** proof of an integration, data
+licence, geographic availability or live market coverage. Each entry reports its
+current integration state separately. The directory is designed to expand as new
+operators and authorised data sources are researched.
+
+
+The bookmaker directory is persisted in the configured SQLite database and exposes
+search, region filters and verification summaries. Trusted internal mutations now
+write append-only, hash-chained audit events for operator and source-identity review
+decisions; public write and audit-read routes remain disabled until authentication
+and role-based access control exist. See [the persistent directory design](docs/global-bookmaker-directory.md).
