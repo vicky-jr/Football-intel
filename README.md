@@ -58,7 +58,7 @@ to predict the next independent outcome.
   kickoff similarity, and returns source IDs, available market/selection IDs, odds evidence
   and snapshot freshness. Every candidate requires user confirmation; the search is not a
   global live fixture catalogue and never invents missing events.
-- **Fixture selection review:** a read-only endpoint accepts exact provider event, market, selection and (when needed) bookmaker IDs, reloads the newest stored snapshot, checks quote age, timestamp validity, market state and odds shape, and returns an explicit review preview. A separate confirmation endpoint requires the exact bookmaker ID, a fresh selectable snapshot and explicit user confirmation before attempting verified event/market/selection mapping. Neither endpoint generates bookmaker codes or places bets.
+- **Fixture selection review:** a read-only endpoint accepts exact provider event, market, selection and (when needed) bookmaker IDs, reloads the newest stored snapshot, checks quote age, timestamp validity, market state and odds shape, and returns an explicit review preview. A separate confirmation endpoint requires the exact bookmaker ID, a fresh selectable snapshot and explicit user confirmation before attempting verified event/market/selection mapping. A 30-second clock-skew tolerance avoids rejecting captures recorded just ahead of the API host clock. Neither endpoint generates bookmaker codes or places bets.
 - **Selection-draft review:** a strict pipe-delimited note parser turns explicit
   `event | market | selection | odds [| period]` rows into unconfirmed drafts. Free-form
   lines are retained as unresolved rather than guessed. A separate all-or-nothing endpoint

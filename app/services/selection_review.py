@@ -24,9 +24,10 @@ def _freshness(
     if captured.tzinfo is None or captured.utcoffset() is None:
         return None, "unknown", None
     age = (now - captured.astimezone(timezone.utc)).total_seconds()
-    if age < 0:
+    if age < -30:
         return round(age), "future_timestamp", captured.astimezone(timezone.utc).isoformat()
-    age_seconds = round(age)
+    # Small negative ages can occur when the capture and API host clocks differ slightly.
+    age_seconds = max(0, round(age))
     freshness = "fresh" if age <= max_snapshot_age_seconds else "stale"
     return age_seconds, freshness, captured.astimezone(timezone.utc).isoformat()
 

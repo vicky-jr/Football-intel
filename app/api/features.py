@@ -74,6 +74,7 @@ def feature_catalogue():
             "mode-aware text/image submission intake with source fingerprints and conservative interpretation envelopes",
             "explicit-format selection draft parsing and all-or-nothing confirmed native-leg resolution",
             "ranked fixture and market candidate discovery from locally persisted provider snapshots",
+            "latest-snapshot bookmaker/market/selection review and explicit confirmation through verified mappings",
             "bookmaker-specific booking-code decoder/encoder contract with verification-gated capability registry",
             "optional consent-gated Manage Bet Codes third-party booking-code conversion client",
             "canonical bet-slip portability planning with event, market, settlement and freshness gates",
