@@ -245,7 +245,7 @@ def test_third_party_conversion_requires_explicit_data_processing_consent(monkey
 
 def test_selection_drafts_api_parses_explicit_format_and_preserves_ambiguous_rows():
  response = client.post("/api/v1/bet-slips/submissions/selection-drafts", json={
-     "extracted_text": "Arsenal vs Chelsea | Match Result | Arsenal | 1.80\\nArsenal win @ 1.80",
+     "extracted_text": "Arsenal vs Chelsea | Match Result | Arsenal | 1.80\nArsenal win @ 1.80",
      "mode": "my_selections",
  })
  assert response.status_code == 200
