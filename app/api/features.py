@@ -251,6 +251,24 @@ def bet_slip_portability_mapping_summary():
     return portability_mapping_registry.summary()
 
 
+@router.post("/bet-slips/resolve-native-leg")
+def resolve_native_bet_slip_leg(payload: dict[str, Any]):
+    """Resolve one provider-native leg using verified mappings only."""
+    try:
+        return portability_mapping_registry.resolve_native_leg(
+            provider_id=payload["provider_id"],
+            source_event_id=payload["source_event_id"],
+            source_market_id=payload["source_market_id"],
+            source_selection_id=payload["source_selection_id"],
+            sport=payload["sport"],
+            source_period=payload["source_period"],
+            line=payload.get("line"),
+            selection_name=payload.get("selection_name"),
+        )
+    except (KeyError, TypeError, ValueError) as exc:
+        raise _bad_request(ValueError(str(exc))) from exc
+
+
 @router.post("/bet-slips/portability-check")
 def bet_slip_portability_check(payload: dict[str, Any]):
     """Plan canonical leg portability; does not decode or generate bookmaker codes."""

@@ -299,6 +299,103 @@ class PortabilityMappingRegistry:
             raise KeyError(f"portability mapping not found: {mapping_id}")
         return self._from_row(row)
 
+
+    def resolve_native_leg(
+        self,
+        *,
+        provider_id: str,
+        source_event_id: str,
+        source_market_id: str,
+        source_selection_id: str,
+        sport: str,
+        source_period: str,
+        line: str | int | float | None = None,
+        selection_name: str | None = None,
+    ) -> dict[str, Any]:
+        """Resolve provider-native IDs through verified mappings only."""
+        provider = _required(provider_id, "provider_id").casefold()
+        event_id = _required(source_event_id, "source_event_id")
+        market_id = _required(source_market_id, "source_market_id")
+        selection_id = _required(source_selection_id, "source_selection_id")
+        sport_value = _required(sport, "sport").casefold()
+        period_value = _required(source_period, "source_period").casefold()
+        line_value = None
+        if line is not None:
+            from decimal import Decimal, InvalidOperation
+            if isinstance(line, bool):
+                raise ValueError("line must be finite numeric value or null")
+            try:
+                number = Decimal(str(line))
+            except (InvalidOperation, TypeError, ValueError) as exc:
+                raise ValueError("line must be finite numeric value or null") from exc
+            if not number.is_finite():
+                raise ValueError("line must be finite numeric value or null")
+            line_value = "0" if number == 0 else format(number.normalize(), "f")
+
+        with self._connection() as db:
+            event = db.execute(
+                "SELECT * FROM portability_mappings WHERE scope='event' "
+                "AND provider_id=? AND source_id=? AND parent_source_id IS NULL",
+                (provider, event_id),
+            ).fetchone()
+            market = db.execute(
+                "SELECT * FROM portability_mappings WHERE scope='market' "
+                "AND provider_id=? AND source_id=? AND source_period=? "
+                "AND parent_source_id IS NULL",
+                (provider, market_id, period_value),
+            ).fetchone()
+            selection = db.execute(
+                "SELECT * FROM portability_mappings WHERE scope='selection' "
+                "AND provider_id=? AND source_id=? AND parent_source_id=?",
+                (provider, selection_id, market_id),
+            ).fetchone()
+
+        records = {"event": event, "market": market, "selection": selection}
+        states = {
+            name: row["verification_status"] if row is not None else "not_found"
+            for name, row in records.items()
+        }
+        if any(value == "rejected" for value in states.values()):
+            status = "rejected"
+        elif any(value == "not_found" for value in states.values()):
+            status = "unmapped"
+        elif any(value != "verified" for value in states.values()):
+            status = "requires_review"
+        elif event["sport"] != sport_value or market["sport"] != sport_value:
+            status = "sport_mismatch"
+        else:
+            status = "resolved"
+
+        result: dict[str, Any] = {
+            "status": status,
+            "provider_id": provider,
+            "source_event_id": event_id,
+            "source_market_id": market_id,
+            "source_selection_id": selection_id,
+            "mapping_status": states,
+            "canonical_leg": None,
+            "mapping_ids": {
+                name: row["mapping_id"] if row is not None else None
+                for name, row in records.items()
+            },
+            "note": (
+                "A canonical leg is returned only when all three mappings are verified. "
+                "The source line is passed through unchanged; adapters must normalise "
+                "non-equivalent line conventions before resolution."
+            ),
+        }
+        if status == "resolved":
+            result["canonical_leg"] = {
+                "canonical_event_id": event["canonical_id"],
+                "sport": sport_value,
+                "canonical_market_id": market["canonical_id"],
+                "selection_key": selection["canonical_id"],
+                "market_period": market["canonical_period"],
+                "line": line_value,
+                "selection_name": selection_name.strip() if selection_name else None,
+            }
+        return result
+
     def list_mappings(
         self,
         *,

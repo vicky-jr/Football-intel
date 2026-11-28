@@ -136,6 +136,7 @@ are optional; use IDs returned by the discovery feed rather than guessing them.
 - `/api/v1/bet-slips/ocr`, `/api/v1/bet-slips/reconstruct`: screenshot OCR and supplied-text reconstruction.
 - `/api/v1/bet-slips/portability-check`: canonical cross-bookmaker leg mapping with event, market, settlement and freshness gates. Proprietary booking-code decoding/encoding and live destination validation are not yet connected.
 - `/api/v1/bet-slips/mappings`, `/api/v1/bet-slips/mappings/summary`: reviewed canonical event, market and selection identity mappings used as prerequisites for safe portability.
+- `/api/v1/bet-slips/resolve-native-leg`: translate provider-native IDs into a canonical leg only when all event, market and selection mappings are verified.
 - `/api/v1/risk`: configured risk checks and user-entered records.
 - `/api/v1/games`: proprietary-game descriptive research.
 - `/api/v1/bookmakers/behaviour`: observable behaviour summaries.

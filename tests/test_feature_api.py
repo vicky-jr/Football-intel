@@ -74,6 +74,22 @@ def test_provider_capability_api_exposes_observation_based_scope(monkeypatch):
  missing = client.get("/api/v1/providers/not-seen/capabilities")
  assert missing.status_code == 404
 
+
+def test_native_leg_resolution_api_returns_no_canonical_leg_for_unverified_source():
+ response=client.post("/api/v1/bet-slips/resolve-native-leg",json={
+  "provider_id":"unmapped-feed","source_event_id":"event-1",
+  "source_market_id":"market-1","source_selection_id":"selection-1",
+  "sport":"football","source_period":"90min",
+ })
+ assert response.status_code==200
+ assert response.json()["status"]=="unmapped"
+ assert response.json()["canonical_leg"] is None
+ invalid=client.post("/api/v1/bet-slips/resolve-native-leg",json={
+  "provider_id":"feed-a","source_event_id":"event-1",
+ })
+ assert invalid.status_code==422
+
+
 def test_portability_mapping_api_is_read_only_and_filterable():
  response=client.get("/api/v1/bet-slips/mappings")
  assert response.status_code==200
