@@ -139,7 +139,7 @@ def test_decode_and_encode_exceptions_are_safe():
     assert result["booking_code_generation"]["destination_booking_code"] is None
 
 
-@pytest.mark.parametrize("code", ["", "  ", "bad\\ncode", "x" * 8193])
+@pytest.mark.parametrize("code", ["", "  ", "bad" + chr(10) + "code", "x" * 8193])
 def test_source_code_validation(code):
     with pytest.raises(ValueError):
         run(code=code)
