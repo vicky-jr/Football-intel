@@ -192,7 +192,7 @@ def integration_status():
         },
     ]
 
-    all_scans = market_store.scan_history(limit=100)
+    all_scans = market_store.scan_history(limit=500)
     integrations = []
     for spec in provider_specs:
         provider_id = spec["provider_id"]
