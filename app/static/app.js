@@ -1,7 +1,8 @@
 (() => {
   "use strict";
 
-  const state = { drafts: [], slip: [], submission: null, busy: false };
+  const state = { drafts: [], unresolved: [], slip: [], submission: null, lastResolution: null, busy: false };
+  let reviewSaveQueue = Promise.resolve();
   const $ = (id) => document.getElementById(id);
   const notice = $("notice");
   const draftsList = $("drafts-list");
@@ -122,8 +123,10 @@
     setBusy(true);
     setNotice("Reading the source material…");
     state.drafts = [];
+    state.unresolved = [];
     state.slip = [];
     state.submission = null;
+    state.lastResolution = null;
     resolutionResult.hidden = true;
     renderDrafts();
     renderSlip();
@@ -160,6 +163,7 @@
       state.drafts = parsed.drafts || [];
       state.unresolved = parsed.unresolved_lines || [];
       renderDrafts();
+      await persistReviewProgress();
       const modeNote = mode === "improve_selections"
         ? "Original selections prepared. AI alternatives and strength assessments are not being generated yet."
         : "Selections prepared. Every fixture and market still needs to be matched and confirmed.";
@@ -228,6 +232,7 @@
     } finally {
       draft.searching = false;
       renderDrafts();
+      await persistReviewProgress();
       if (draft.searchError) setNotice(draft.searchError, "error");
     }
   }
@@ -315,6 +320,7 @@
         draft_index: draftIndex
       });
       renderSlip();
+      await persistReviewProgress();
       setNotice("Selection added after a latest-snapshot recheck. Confirm it below when the event, market, bookmaker and price are correct.", "success");
     } catch (error) {
       setNotice(error.message || "Could not review this selection.", "error");
@@ -340,6 +346,7 @@
       checkbox.addEventListener("change", () => {
         leg.user_confirmed = checkbox.checked;
         $("confirm-button").disabled = state.slip.length === 0 || !state.slip.every(item => item.user_confirmed);
+        persistReviewProgress();
       });
       label.append(checkbox, document.createTextNode("I confirm"));
       controls.append(label);
@@ -348,6 +355,7 @@
       remove.addEventListener("click", () => {
         state.slip.splice(index, 1);
         renderSlip();
+        persistReviewProgress();
       });
       controls.append(remove);
       card.append(controls);
@@ -373,6 +381,8 @@
           user_confirmed: leg.user_confirmed
         }))
       });
+      state.lastResolution = result;
+      await persistReviewProgress();
       resolutionResult.hidden = false;
       resolutionResult.replaceChildren();
       resolutionResult.append(node("h3", "", "Slip resolution: " + result.status));
@@ -411,6 +421,32 @@
     return body;
   }
 
+  async function persistReviewProgress() {
+    if (!signedInUser || !state.submission?.submission_id) return false;
+    const submissionId = state.submission.submission_id;
+    const payload = {
+      workflow_mode: state.submission.workflow_mode,
+      draft_count: state.drafts.length,
+      drafts: state.drafts.map(draft => ({ ...draft, searching: false })),
+      unresolved_lines: state.unresolved || [],
+      slip: state.slip,
+      ...(state.lastResolution ? { last_resolution: state.lastResolution } : {})
+    };
+    reviewSaveQueue = reviewSaveQueue.catch(() => {}).then(() =>
+      requestJSON(
+        "/api/v1/bet-slips/submissions/history/" + encodeURIComponent(submissionId) + "/review-state",
+        payload
+      )
+    );
+    try {
+      await reviewSaveQueue;
+      return true;
+    } catch (error) {
+      setNotice("Your latest review changes could not be saved: " + (error.message || "storage error"), "error");
+      return false;
+    }
+  }
+
   function renderSubmissionHistory(submissions) {
     const list = $("history-list");
     list.replaceChildren();
@@ -430,13 +466,16 @@
       ));
       card.append(node("p", "subtext", "Expires " + new Date(item.expires_at).toLocaleString()));
       const actions = node("div", "history-actions");
+      const resume = node("button", "small-button", "Resume review");
+      resume.type = "button";
+      resume.addEventListener("click", () => resumeSubmission(item.submission_id));
       const view = node("button", "small-button", "View details");
       view.type = "button";
       view.addEventListener("click", () => viewSubmission(item.submission_id));
       const remove = node("button", "remove-button", "Delete");
       remove.type = "button";
       remove.addEventListener("click", () => deleteSubmission(item.submission_id));
-      actions.append(view, remove);
+      actions.append(resume, view, remove);
       card.append(actions);
       list.append(card);
     });
@@ -457,6 +496,68 @@
     } catch (error) {
       $("history-retention-note").textContent = error.message || "Could not load saved submissions.";
       renderSubmissionHistory([]);
+    }
+  }
+
+  async function resumeSubmission(submissionId) {
+    try {
+      const body = await requestHistory(
+        "GET",
+        "/api/v1/bet-slips/submissions/history/" + encodeURIComponent(submissionId)
+      );
+      const record = body.submission;
+      const payload = record.payload || {};
+      const source = payload.source_evidence || {};
+      const saved = record.review_state || {};
+      const mode = record.workflow_mode;
+
+      state.submission = {
+        submission_id: record.submission_id,
+        workflow_mode: mode,
+        source_evidence: source
+      };
+      state.drafts = Array.isArray(saved.drafts)
+        ? saved.drafts.map(draft => ({ ...draft, searching: false }))
+        : [];
+      state.unresolved = Array.isArray(saved.unresolved_lines) ? saved.unresolved_lines : [];
+      // Saved confirmations are historical. Require the user to confirm every leg again.
+      state.slip = Array.isArray(saved.slip)
+        ? saved.slip.map(leg => ({ ...leg, user_confirmed: false }))
+        : [];
+      state.lastResolution = null;
+      $("source-text").value = source.extracted_text || "";
+      const modeInput = document.querySelector('input[name="mode"][value="' + mode + '"]');
+      if (modeInput) modeInput.checked = true;
+
+      if (mode !== "ai_predictions" && state.drafts.length === 0 && source.extracted_text) {
+        const parsed = await requestJSON("/api/v1/bet-slips/submissions/selection-drafts", {
+          extracted_text: source.extracted_text,
+          submission_id: record.submission_id,
+          mode
+        });
+        state.drafts = parsed.drafts || [];
+        state.unresolved = parsed.unresolved_lines || [];
+      }
+
+      draftsList.replaceChildren();
+      $("drafts-empty").hidden = state.drafts.length > 0 || state.unresolved.length > 0;
+      if (mode === "ai_predictions") {
+        const card = node("article", "draft-card");
+        card.append(node("h3", "", "AI prediction intake"));
+        card.append(node("p", "subtext", "This saved record contains source material only. Evidence-backed AI predictions are not deployed yet."));
+        draftsList.append(card);
+      }
+      renderDrafts();
+      renderSlip();
+      resolutionResult.hidden = true;
+      $("history-detail").hidden = true;
+      await persistReviewProgress();
+      setNotice(
+        "Saved review restored. Please recheck the latest fixture data and confirm every slip leg again before continuing.",
+        "success"
+      );
+    } catch (error) {
+      setNotice(error.message || "Could not resume this saved review.", "error");
     }
   }
 
