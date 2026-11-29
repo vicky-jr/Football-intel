@@ -143,11 +143,14 @@ The score is not a probability of winning.
 
 ## 12. Analyst workspace
 
-Implemented: SQLite-backed projects, evidence-linked notes and watchlists.
+Implemented: SQLite-backed projects, evidence-linked notes and watchlists. When
+authentication is enforced, API ownership is derived from the server-side session and
+foreign project access is rejected; caller-supplied owner IDs do not override the session.
 
-Remaining: user authentication, tenant isolation, permissions, audit history, export,
-deletion, collaboration and a production web/mobile UI. Do not expose this MVP storage
-to untrusted multi-user traffic before security controls exist.
+Remaining: administrator roles and fine-grained permissions, audit history, export,
+deletion, collaboration and a production web/mobile UI. The local SQLite MVP still needs
+deployment hardening, backups, retention controls and an independent security review
+before it is exposed to untrusted public traffic.
 
 ## 13. Evidence-grounded assistant
 
