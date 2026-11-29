@@ -249,9 +249,10 @@ body.auth-required:not(.authenticated) .slip-panel { opacity: .28; pointer-event
 }
 
 
-/* Active account sessions */
+/* Account security activity and active sessions */
 .auth-session-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.sessions-panel { margin-top: 12px; }
+.sessions-panel, .security-activity-panel { margin-top: 12px; }
+.security-activity-panel[hidden] { display: none; }
 .session-list { display: grid; gap: 10px; }
 .session-card {
   display: flex;
@@ -271,3 +272,13 @@ body.auth-required:not(.authenticated) .slip-panel { opacity: .28; pointer-event
   .auth-session-actions { justify-content: flex-end; }
   .session-card { align-items: stretch; flex-direction: column; }
 }
+
+.security-activity-list { display: grid; gap: 9px; }
+.security-event-card {
+  padding: 12px 13px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #0d1726;
+}
+.security-event-card strong { font-size: 11px; }
+.security-event-card p { margin: 5px 0 0; color: var(--muted); font-size: 10px; }
