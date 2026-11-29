@@ -173,7 +173,7 @@ def _seed_private_account_records(owner_id: str, label: str):
         {"observed_price": 1.9, "memo": f"{label} alert"},
     )
     submission = submission_store.create(owner_id, {
-        "submission_id": f"{label}-submission",
+        "submission_id": f"{uuid4().hex}-{label}-submission",
         "workflow_mode": "my_selections",
         "source_evidence": {
             "source_type": "text",
@@ -225,7 +225,7 @@ def test_account_data_export_is_scoped_complete_and_excludes_auth_secrets():
     assert body["account"]["display_name"] == "Owner"
 
     submissions = body["data"]["bet_slip_submissions"]
-    assert [item["submission_id"] for item in submissions] == ["owner-submission"]
+    assert [item["submission_id"] for item in submissions] == [owner_records["submission"]["submission_id"]]
     assert submissions[0]["payload"]["source_evidence"]["extracted_text"] == "owner private slip text"
 
     projects = body["data"]["analyst_workspace"]["projects"]
@@ -271,18 +271,18 @@ def test_account_deletion_requires_reauthentication_and_removes_only_owner_data(
             "fi_csrf": owner_session["csrf_token"],
         }
     }
-    assert session_client.delete("/api/v1/auth/account", json={
+    assert session_client.request("DELETE", "/api/v1/auth/account", json={
         "password": PASSWORD, "confirmation": "delete"
     }, **context).status_code == 422
 
-    wrong_password = session_client.delete("/api/v1/auth/account", json={
+    wrong_password = session_client.request("DELETE", "/api/v1/auth/account", json={
         "password": "incorrect password", "confirmation": "DELETE MY ACCOUNT"
     }, **context)
     assert wrong_password.status_code == 403
     assert auth_store.session_for_token(owner_session["session_token"]) is not None
     assert workspace_store.project_owner(own_records["project"]["project_id"]) == owner["user_id"]
 
-    deleted = session_client.delete("/api/v1/auth/account", json={
+    deleted = session_client.request("DELETE", "/api/v1/auth/account", json={
         "password": PASSWORD, "confirmation": "DELETE MY ACCOUNT"
     }, **context)
     assert deleted.status_code == 200, deleted.text
@@ -301,7 +301,7 @@ def test_account_deletion_requires_reauthentication_and_removes_only_owner_data(
     assert workspace_store.project_owner(own_records["project"]["project_id"]) is None
     assert workspace_store.project_owner(foreign_records["project"]["project_id"]) == foreign["user_id"]
     assert submission_store.export_all(owner["user_id"]) == []
-    assert submission_store.export_all(foreign["user_id"])[0]["submission_id"] == "foreign-submission"
+    assert submission_store.export_all(foreign["user_id"])[0]["submission_id"] == foreign_records["submission"]["submission_id"]
     assert risk_ledger.export_user_data(owner["user_id"]) == []
     assert len(risk_ledger.export_user_data(foreign["user_id"])) >= 1
     assert alert_store.list_rules(owner["user_id"]) == []
