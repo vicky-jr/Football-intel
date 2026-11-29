@@ -5,6 +5,7 @@ must add authentication, authorisation, rate limits and user-data protections.
 """
 from __future__ import annotations
 
+import math
 import os
 import secrets
 from datetime import datetime, timezone
@@ -547,8 +548,31 @@ def save_bet_slip_submission_review_state(
             raise _bad_request(ValueError(f"{field} must be a list with at most 100 items"))
         if field in {"drafts", "slip"} and not all(isinstance(item, dict) for item in value):
             raise _bad_request(ValueError(f"{field} items must be objects"))
-    draft_count = payload.get("draft_count", len(payload.get("drafts", [])))
-    if isinstance(draft_count, bool) or not isinstance(draft_count, int) or draft_count != len(payload.get("drafts", [])):
+    drafts = payload.get("drafts", [])
+    for index, draft in enumerate(drafts):
+        for field in ("event_description", "market_description", "selection_description"):
+            value = draft.get(field)
+            if not isinstance(value, str) or not value.strip() or len(value.strip()) > 300:
+                raise _bad_request(ValueError(f"drafts[{index}].{field} must be 1 to 300 characters"))
+        odds = draft.get("odds_decimal")
+        if isinstance(odds, bool):
+            raise _bad_request(ValueError(f"drafts[{index}].odds_decimal must be a finite decimal greater than 1"))
+        try:
+            numeric_odds = float(odds)
+        except (TypeError, ValueError):
+            raise _bad_request(ValueError(f"drafts[{index}].odds_decimal must be a finite decimal greater than 1"))
+        if not math.isfinite(numeric_odds) or not 1 < numeric_odds <= 100000:
+            raise _bad_request(ValueError(f"drafts[{index}].odds_decimal must be greater than 1 and no higher than 100000"))
+        period = draft.get("period_description")
+        if period is not None and (not isinstance(period, str) or len(period) > 100):
+            raise _bad_request(ValueError(f"drafts[{index}].period_description must be at most 100 characters"))
+        if "searchResult" in draft and not isinstance(draft["searchResult"], dict):
+            raise _bad_request(ValueError(f"drafts[{index}].searchResult must be an object"))
+        if "manual_correction" in draft and not isinstance(draft["manual_correction"], bool):
+            raise _bad_request(ValueError(f"drafts[{index}].manual_correction must be boolean"))
+
+    draft_count = payload.get("draft_count", len(drafts))
+    if isinstance(draft_count, bool) or not isinstance(draft_count, int) or draft_count != len(drafts):
         raise _bad_request(ValueError("draft_count must match the saved drafts"))
     if "last_resolution" in payload and not isinstance(payload["last_resolution"], dict):
         raise _bad_request(ValueError("last_resolution must be an object"))
