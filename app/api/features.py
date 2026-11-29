@@ -520,6 +520,57 @@ def delete_all_bet_slip_submission_history(request: Request):
     return {"deleted_count": submission_store.delete_all(owner_id)}
 
 
+@router.post("/bet-slips/submissions/history/{submission_id}/review-state")
+def save_bet_slip_submission_review_state(
+    submission_id: str,
+    payload: dict[str, Any],
+    request: Request,
+):
+    """Save resumable draft/search/slip state for the owning account."""
+    owner_id = _require_submission_owner(request)
+    submission = submission_store.get_submission(owner_id, submission_id)
+    if submission is None:
+        raise HTTPException(status_code=404, detail="submission not found")
+
+    allowed = {
+        "workflow_mode", "draft_count", "drafts", "unresolved_lines",
+        "slip", "last_resolution",
+    }
+    if set(payload) - allowed:
+        raise _bad_request(ValueError("review state contains unsupported fields"))
+    if payload.get("workflow_mode") != submission["workflow_mode"]:
+        raise _bad_request(ValueError("review workflow mode does not match the saved submission"))
+
+    for field in ("drafts", "unresolved_lines", "slip"):
+        value = payload.get(field, [])
+        if not isinstance(value, list) or len(value) > 100:
+            raise _bad_request(ValueError(f"{field} must be a list with at most 100 items"))
+        if field in {"drafts", "slip"} and not all(isinstance(item, dict) for item in value):
+            raise _bad_request(ValueError(f"{field} items must be objects"))
+    draft_count = payload.get("draft_count", len(payload.get("drafts", [])))
+    if isinstance(draft_count, bool) or not isinstance(draft_count, int) or draft_count != len(payload.get("drafts", [])):
+        raise _bad_request(ValueError("draft_count must match the saved drafts"))
+    if "last_resolution" in payload and not isinstance(payload["last_resolution"], dict):
+        raise _bad_request(ValueError("last_resolution must be an object"))
+
+    state = {
+        "workflow_mode": payload["workflow_mode"],
+        "draft_count": draft_count,
+        "drafts": payload.get("drafts", []),
+        "unresolved_lines": payload.get("unresolved_lines", []),
+        "slip": payload.get("slip", []),
+        "last_resolution": payload.get("last_resolution"),
+        "updated_at": datetime.now(timezone.utc).isoformat(),
+    }
+    try:
+        saved = submission_store.set_review_state(owner_id, submission_id, state)
+    except ValueError as exc:
+        raise _bad_request(exc) from exc
+    if not saved:
+        raise HTTPException(status_code=404, detail="submission not found")
+    return {"saved": True, "submission_id": submission_id, "updated_at": state["updated_at"]}
+
+
 @router.post("/bet-slips/submissions/image")
 async def bet_slip_image_submission(
     request: Request,
