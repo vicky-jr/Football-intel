@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import os
 import secrets
+from datetime import datetime, timezone
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Query, Request, Header
@@ -650,9 +651,7 @@ def bet_slip_selection_drafts(payload: dict[str, Any], request: Request):
                     "drafts": result["drafts"],
                     "unresolved_lines": result["unresolved_lines"],
                     "workflow_mode": result["workflow_mode"],
-                    "updated_at": __import__("datetime").datetime.now(
-                        __import__("datetime").timezone.utc
-                    ).isoformat(),
+                    "updated_at": datetime.now(timezone.utc).isoformat(),
                 },
             )
         return result
