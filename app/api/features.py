@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import os
 import secrets
+from datetime import datetime, timezone
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Query, Request, Header
@@ -19,6 +20,7 @@ from app.services.analyst_workspace import AnalystWorkspaceStore
 from app.services.backtesting import chronological_split, evaluate_forecasts
 from app.services.bet_slip import reconstruct_bet_slip
 from app.services.bet_slip_submission import create_submission_envelope, create_text_submission
+from app.services.bet_slip_submission_store import BetSlipSubmissionStore
 from app.services.selection_drafts import parse_selection_drafts, resolve_confirmed_native_selections
 from app.services.fixture_discovery import search_stored_fixture_candidates
 from app.services.selection_review import (
@@ -55,12 +57,41 @@ settlement_rule_registry = PersistentSettlementRuleRegistry(DB_PATH)
 portability_mapping_registry = PortabilityMappingRegistry(DB_PATH)
 booking_code_adapter_registry = BookingCodeAdapterRegistry()
 market_snapshot_store = SQLiteMarketStore(DB_PATH)
+submission_store = BetSlipSubmissionStore(
+    DB_PATH,
+    retention_days=int(os.getenv("FOOTBALL_INTEL_SUBMISSION_RETENTION_DAYS", "90")),
+    max_per_account=int(os.getenv("FOOTBALL_INTEL_SUBMISSION_MAX_PER_ACCOUNT", "200")),
+)
 
 router = APIRouter(prefix="/api/v1", tags=["extended-intelligence"])
 
 
 def _bad_request(exc: ValueError) -> HTTPException:
     return HTTPException(status_code=422, detail=str(exc))
+
+
+def _require_submission_owner(request: Request) -> str:
+    """Submission history is available only to an authenticated account."""
+    user = getattr(request.state, "user", None)
+    if not isinstance(user, dict) or not user.get("user_id"):
+        raise HTTPException(status_code=401, detail="authentication_required")
+    return str(user["user_id"])
+
+
+def _persist_submission_if_authenticated(request: Request, envelope: dict[str, Any]) -> dict[str, Any]:
+    """Persist a source envelope only under the server-authenticated account identity."""
+    user = getattr(request.state, "user", None)
+    source = envelope.get("source_evidence")
+    if not isinstance(source, dict):
+        raise ValueError("submission source evidence is missing")
+    if not isinstance(user, dict) or not user.get("user_id"):
+        source["server_persistence"] = "not_saved_authentication_required"
+        return envelope
+    record = submission_store.create(str(user["user_id"]), envelope)
+    source["server_persistence"] = "account_scoped"
+    source["retention_expires_at"] = record["expires_at"]
+    source["retention_days"] = submission_store.retention_days
+    return envelope
 
 
 def _owner_from_request(request: Request, supplied_owner_id: str | None = None) -> str:
@@ -112,6 +143,7 @@ def feature_catalogue():
             "persisted threshold alert rules, cooldowns and alert history",
             "optional Tesseract screenshot OCR and OCR-text bet-slip reconstruction",
             "mode-aware text/image submission intake with source fingerprints and conservative interpretation envelopes",
+            "account-scoped submission history with automatic expiry, per-account caps, and individual or bulk deletion",
             "explicit-format selection draft parsing and all-or-nothing confirmed native-leg resolution",
             "ranked fixture and market candidate discovery from locally persisted provider snapshots",
             "latest-snapshot bookmaker/market/selection review and explicit confirmation through verified mappings",
@@ -132,7 +164,7 @@ def feature_catalogue():
             "verified live bookmaker feeds and official result sources",
             "host-installed Tesseract runtime, OCR language tuning and consent workflow",
             "visual fixture understanding, validated AI prediction and selection-improvement execution from user images or notes",
-            "authenticated, private and persistent user submission history with retention/deletion controls",
+            "authenticated manual correction/replacement controls and destination-offer review UI",
             "deployed specialist models or LLM agents",
             "notification delivery and persisted alert preferences",
             "user authentication and tenant isolation",
@@ -429,18 +461,63 @@ def booking_code_conversion_readiness(payload: dict[str, Any]):
 
 
 @router.post("/bet-slips/submissions/text")
-def bet_slip_text_submission(payload: dict[str, Any]):
-    """Create an auditable interpretation envelope for a user-supplied written note."""
+def bet_slip_text_submission(payload: dict[str, Any], request: Request):
+    """Create and, when signed in, privately retain a written-note submission."""
     try:
-        return create_text_submission(
+        envelope = create_text_submission(
             payload["text"],
             mode=payload["mode"],
             source_bookmaker_id=payload.get("source_bookmaker_id"),
             destination_bookmaker_id=payload.get("destination_bookmaker_id"),
             stake=float(payload["stake"]) if payload.get("stake") is not None else None,
         )
+        return _persist_submission_if_authenticated(request, envelope)
     except (KeyError, TypeError, ValueError) as exc:
         raise _bad_request(ValueError(str(exc))) from exc
+
+
+@router.get("/bet-slips/submissions/history")
+def list_bet_slip_submission_history(
+    request: Request,
+    limit: int = Query(default=30, ge=1, le=100),
+):
+    """List only the signed-in account's unexpired submission summaries."""
+    owner_id = _require_submission_owner(request)
+    try:
+        submissions = submission_store.list_submissions(owner_id, limit=limit)
+    except ValueError as exc:
+        raise _bad_request(exc) from exc
+    return {
+        "submissions": submissions,
+        "retention_days": submission_store.retention_days,
+        "max_saved_per_account": submission_store.max_per_account,
+    }
+
+
+@router.get("/bet-slips/submissions/history/{submission_id}")
+def get_bet_slip_submission_history_item(submission_id: str, request: Request):
+    """Return one submission only when it belongs to the signed-in account."""
+    owner_id = _require_submission_owner(request)
+    submission = submission_store.get_submission(owner_id, submission_id)
+    if submission is None:
+        raise HTTPException(status_code=404, detail="submission not found")
+    return {"submission": submission}
+
+
+@router.delete("/bet-slips/submissions/history/{submission_id}")
+def delete_bet_slip_submission_history_item(submission_id: str, request: Request):
+    """Delete one submission owned by the signed-in account."""
+    owner_id = _require_submission_owner(request)
+    if not submission_store.delete_submission(owner_id, submission_id):
+        raise HTTPException(status_code=404, detail="submission not found")
+    return {"deleted": True, "submission_id": submission_id}
+
+
+@router.delete("/bet-slips/submissions/history")
+def delete_all_bet_slip_submission_history(request: Request):
+    """Delete all submission history owned by the signed-in account."""
+    owner_id = _require_submission_owner(request)
+    return {"deleted_count": submission_store.delete_all(owner_id)}
 
 
 @router.post("/bet-slips/submissions/image")
@@ -463,7 +540,7 @@ async def bet_slip_image_submission(
         if expected_media_type != media_type:
             raise ValueError("declared content type does not match the decoded image format")
         extracted_text = parsed.get("extracted_text", "")
-        return create_submission_envelope(
+        envelope = create_submission_envelope(
             mode=mode,
             source_type="image",
             source_sha256=parsed.get("image_sha256"),
@@ -473,6 +550,7 @@ async def bet_slip_image_submission(
             source_bookmaker_id=source_bookmaker_id,
             destination_bookmaker_id=destination_bookmaker_id,
         )
+        return _persist_submission_if_authenticated(request, envelope)
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except ValueError as exc:
@@ -551,14 +629,31 @@ def confirm_stored_fixture_selections(payload: dict[str, Any]):
 
 
 @router.post("/bet-slips/submissions/selection-drafts")
-def bet_slip_selection_drafts(payload: dict[str, Any]):
-    """Create human-reviewable selection rows from the documented explicit note format."""
+def bet_slip_selection_drafts(payload: dict[str, Any], request: Request):
+    """Create reviewable drafts and attach them to an owned saved submission."""
     try:
         result = parse_selection_drafts(payload["extracted_text"])
-        result["source_submission_id"] = payload.get("submission_id")
+        submission_id = payload.get("submission_id")
+        result["source_submission_id"] = submission_id
         result["workflow_mode"] = payload.get("mode", "my_selections")
         if result["workflow_mode"] not in {"my_selections", "improve_selections"}:
             raise ValueError("mode must be my_selections or improve_selections")
+        user = getattr(request.state, "user", None)
+        if submission_id and isinstance(user, dict) and user.get("user_id"):
+            owner_id = str(user["user_id"])
+            if submission_store.get_submission(owner_id, str(submission_id)) is None:
+                raise HTTPException(status_code=404, detail="submission not found")
+            submission_store.set_review_state(
+                owner_id,
+                str(submission_id),
+                {
+                    "draft_count": result["draft_count"],
+                    "drafts": result["drafts"],
+                    "unresolved_lines": result["unresolved_lines"],
+                    "workflow_mode": result["workflow_mode"],
+                    "updated_at": datetime.now(timezone.utc).isoformat(),
+                },
+            )
         return result
     except (KeyError, TypeError, ValueError) as exc:
         raise _bad_request(ValueError(str(exc))) from exc

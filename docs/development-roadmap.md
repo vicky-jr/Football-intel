@@ -58,8 +58,9 @@
 ### 5. Bet-slip and proprietary games
 - Add secure image intake and a supported OCR service.
 - [x] Build read-only fixture market/selection review, explicit confirmation and atomic multi-leg resolution with latest-snapshot rechecks and verified mapping gates.
-- [x] Build the first browser-based slip review workspace with text/image intake, stored fixture search, exact market/selection review, explicit per-leg confirmation and all-or-nothing multi-leg resolution. This local MVP is not yet authenticated or production-deployed.
-- Build authenticated submission history, manual correction/replacement controls and destination-offer review UI, with authorised live rechecks before slip construction.
+- [x] Build the first browser-based slip review workspace with text/image intake, stored fixture search, exact market/selection review, explicit per-leg confirmation and all-or-nothing multi-leg resolution. The workspace now has an account/session gate when authentication is enforced; public production deployment and full identity lifecycle remain outstanding.
+- [x] Build private account-scoped submission history with automatic expiry, per-account caps, saved draft-review state, and individual or bulk deletion. Raw image bytes are never retained.
+- Build manual correction/replacement controls and destination-offer review UI, with authorised live rechecks before slip construction.
 - Review and approve external-provider terms, privacy, pricing and supported-country scope before activating any third-party booking-code calls.
 - Obtain a provider API key through the provider dashboard and configure it as a server-side secret; never commit it or send it in chat.
 - Implement and independently test the first permitted bookmaker-specific code decoder and encoder from official format/API documentation.

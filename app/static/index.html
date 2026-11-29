@@ -109,7 +109,7 @@
           <span id="file-name" class="file-name">No image selected</span>
         </label>
         <button id="intake-button" class="primary-button full-width">Read and prepare selections</button>
-        <p class="privacy-note">The current service does not retain your uploaded image or create a saved user submission history. Keep your original slip.</p>
+        <p class="privacy-note">Original image bytes are never stored. When you are signed in, extracted text and structured results are saved privately for up to 90 days. You can delete saved submissions at any time.</p>
       </section>
 
       <section class="panel review-panel">
@@ -135,6 +135,20 @@
         <button id="confirm-button" class="primary-button" disabled>Confirm complete slip</button>
       </div>
       <div id="resolution-result" class="resolution-result" hidden></div>
+    </section>
+
+    <section id="submission-history-section" class="panel history-panel" hidden>
+      <div class="section-heading"><span class="step">04</span><div><h2>My saved submissions</h2><p>Private to your account. Revisit extracted text and review progress, or delete records whenever you choose.</p></div></div>
+      <div class="history-toolbar">
+        <p id="history-retention-note" class="helper">Saved submissions expire automatically.</p>
+        <button id="delete-all-history-button" class="small-button" type="button" hidden>Delete all history</button>
+      </div>
+      <div id="history-empty" class="empty-state compact">
+        <strong>No saved submissions yet</strong>
+        <p>Your signed-in submissions will appear here after intake.</p>
+      </div>
+      <div id="history-list" class="history-list"></div>
+      <div id="history-detail" class="resolution-result" hidden></div>
     </section>
 
     <footer class="footnote">

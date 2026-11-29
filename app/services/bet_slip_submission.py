@@ -147,7 +147,7 @@ def create_submission_envelope(
             "Text parsing and OCR identify candidate content; they do not prove the intended event, market, line or selection.",
             "Image intake currently uses OCR only; visual fixture understanding and image-based prediction analysis are not implemented by this endpoint.",
             "Prediction and selection-improvement analysis are not executed by this intake endpoint.",
-            "The original image is not retained and submission history is not persisted; the caller should retain the original source and this response.",
+            "Original image bytes are never retained. Authenticated accounts can retain extracted text and structured results in private history until the stated expiry; users can delete submissions earlier.",
             "A bookmaker-specific booking code is returned only after an authorised, verified bookmaker encoder exists; no code is generated here.",
             "No bookmaker account is accessed and no bet is placed.",
         ],

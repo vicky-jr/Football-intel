@@ -159,3 +159,20 @@ body.auth-required:not(.authenticated) .slip-panel { opacity: .28; pointer-event
 @media (max-width: 720px) {
   .auth-gate { grid-template-columns: 1fr; padding: 18px; gap: 8px; }
 }
+
+
+/* Private submission history */
+.history-panel { margin-top: 18px; }
+.history-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: -12px 0 16px; }
+.history-toolbar .helper { margin: 0; }
+.history-list { display: grid; gap: 10px; }
+.history-card { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: #0d1726; }
+.history-card h3 { margin: 0 0 5px; font-size: 12px; }
+.history-card p { margin: 3px 0; }
+.history-actions { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
+.history-extracted-text { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 260px; overflow: auto; color: #d7e8eb; font-size: 11px; line-height: 1.55; }
+@media (max-width: 560px) {
+  .history-card { align-items: stretch; flex-direction: column; }
+  .history-actions { justify-content: flex-end; }
+  .history-toolbar { align-items: stretch; flex-direction: column; }
+}
