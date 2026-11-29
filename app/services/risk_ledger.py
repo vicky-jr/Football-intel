@@ -45,3 +45,26 @@ class RiskLedger:
         return {"user_id":user_id,"since":since,"entries":row["entries"],"stakes":row["stakes"],
           "net_losses":row["losses"],"open_exposure":row["exposure"],"source":"user_entered_records",
           "coverage_warning":"This ledger is not connected to bookmaker accounts and may be incomplete."}
+    def export_user_data(self, user_id: str) -> list[dict[str, Any]]:
+        """Export all self-entered ledger records for one account."""
+        if not isinstance(user_id, str) or not user_id.strip():
+            raise ValueError("user_id is required")
+        with self._connection() as db:
+            rows = db.execute(
+                """SELECT entry_id,occurred_at,stake,net_result,status,metadata_json
+                   FROM risk_entries WHERE user_id=?
+                   ORDER BY occurred_at DESC,entry_id DESC""",
+                (user_id.strip(),),
+            ).fetchall()
+        return [
+            {
+                "entry_id": row["entry_id"],
+                "occurred_at": row["occurred_at"],
+                "stake": row["stake"],
+                "net_result": row["net_result"],
+                "status": row["status"],
+                "metadata": json.loads(row["metadata_json"]),
+            }
+            for row in rows
+        ]
+

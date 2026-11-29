@@ -81,3 +81,40 @@ class AlertStore:
               FROM alert_events e JOIN alert_rules r ON r.rule_id=e.rule_id
               WHERE r.owner_id=? ORDER BY e.triggered_at DESC LIMIT ?""",(owner_id,limit)).fetchall()
         return [{**dict(x),"result":json.loads(x["result_json"])} for x in rows]
+    def export_owner_data(self, owner_id: str) -> dict[str, Any]:
+        """Export alert rules and all their event history for one account."""
+        if not isinstance(owner_id, str) or not owner_id.strip():
+            raise ValueError("owner_id is required")
+        with self._connection() as db:
+            rules = db.execute(
+                "SELECT * FROM alert_rules WHERE owner_id = ? ORDER BY created_at DESC",
+                (owner_id.strip(),),
+            ).fetchall()
+            events = db.execute(
+                """SELECT e.alert_id,e.rule_id,e.dedupe_key,e.triggered_at,e.result_json
+                   FROM alert_events e
+                   JOIN alert_rules r ON r.rule_id=e.rule_id
+                   WHERE r.owner_id=?
+                   ORDER BY e.triggered_at DESC,e.alert_id DESC""",
+                (owner_id.strip(),),
+            ).fetchall()
+        return {
+            "rules": [
+                {
+                    **{key: value for key, value in dict(row).items() if key != "owner_id"},
+                    "enabled": bool(row["enabled"]),
+                }
+                for row in rules
+            ],
+            "events": [
+                {
+                    "alert_id": row["alert_id"],
+                    "rule_id": row["rule_id"],
+                    "dedupe_key": row["dedupe_key"],
+                    "triggered_at": row["triggered_at"],
+                    "result": json.loads(row["result_json"]),
+                }
+                for row in events
+            ],
+        }
+

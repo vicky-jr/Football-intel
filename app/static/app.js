@@ -53,6 +53,14 @@
     $("auth-session-bar").hidden = !signedInUser;
     $("submission-history-section").hidden = !signedInUser;
     if (!signedInUser) {
+      $("account-data-panel").hidden = true;
+      $("auth-manage-account-data").setAttribute("aria-expanded", "false");
+      $("account-deletion-panel").hidden = true;
+      $("show-account-deletion").setAttribute("aria-expanded", "false");
+      $("account-delete-password").value = "";
+      $("account-delete-confirmation").value = "";
+      $("account-export-status").textContent = "";
+      $("account-delete-status").textContent = "";
       state.activeSessions = [];
       state.securityEvents = [];
       $("session-management-panel").hidden = true;
@@ -1412,6 +1420,107 @@
       setNotice("You have signed out.", "success");
     } catch (error) {
       setNotice(error.message || "Sign out failed.", "error");
+    }
+  });
+
+  $("auth-manage-account-data").addEventListener("click", () => {
+    const panel = $("account-data-panel");
+    panel.hidden = !panel.hidden;
+    $("auth-manage-account-data").setAttribute("aria-expanded", String(!panel.hidden));
+    if (!panel.hidden) panel.scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+
+  $("account-export-data").addEventListener("click", async () => {
+    const button = $("account-export-data");
+    const status = $("account-export-status");
+    button.disabled = true;
+    status.textContent = "Preparing your private data export…";
+    try {
+      const response = await fetch("/api/v1/auth/data-export", {
+        method: "GET",
+        credentials: "same-origin",
+        headers: { "Accept": "application/json" }
+      });
+      if (!response.ok) {
+        const body = await response.json().catch(() => ({}));
+        if (response.status === 401) {
+          signedInUser = null;
+          setAuthGate(!!authConfig.authentication_required);
+        }
+        throw new Error(typeof body.detail === "string" ? body.detail : "Account export failed (" + response.status + ").");
+      }
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = "football-intel-account-export.json";
+      document.body.append(anchor);
+      anchor.click();
+      anchor.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      status.textContent = "Your account export was prepared and downloaded. The export was not retained on the server.";
+    } catch (error) {
+      status.textContent = error.message || "Could not prepare the account export.";
+    } finally {
+      button.disabled = false;
+    }
+  });
+
+  $("show-account-deletion").addEventListener("click", () => {
+    const panel = $("account-deletion-panel");
+    panel.hidden = !panel.hidden;
+    $("show-account-deletion").setAttribute("aria-expanded", String(!panel.hidden));
+    if (!panel.hidden) $("account-delete-password").focus();
+  });
+
+  $("account-delete-submit").addEventListener("click", async () => {
+    const button = $("account-delete-submit");
+    const password = $("account-delete-password").value;
+    const confirmation = $("account-delete-confirmation").value.trim();
+    const status = $("account-delete-status");
+    if (!password) {
+      status.textContent = "Re-enter your current password.";
+      $("account-delete-password").focus();
+      return;
+    }
+    if (confirmation !== "DELETE MY ACCOUNT") {
+      status.textContent = "Type DELETE MY ACCOUNT exactly to confirm.";
+      $("account-delete-confirmation").focus();
+      return;
+    }
+    const approved = window.confirm(
+      "Permanently delete this Football Intel account and its private records? This cannot be undone."
+    );
+    if (!approved) return;
+
+    button.disabled = true;
+    status.textContent = "Re-authenticating and deleting account-owned records…";
+    try {
+      const csrfMatch = document.cookie.match(/(?:^|; )fi_csrf=([^;]*)/);
+      const csrf = csrfMatch ? decodeURIComponent(csrfMatch[1]) : "";
+      const response = await fetch("/api/v1/auth/account", {
+        method: "DELETE",
+        credentials: "same-origin",
+        headers: {
+          "Content-Type": "application/json",
+          ...(csrf ? { "X-CSRF-Token": csrf } : {})
+        },
+        body: JSON.stringify({ password, confirmation })
+      });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(typeof body.detail === "string" ? body.detail : "Account deletion failed (" + response.status + ").");
+      }
+      $("account-delete-password").value = "";
+      $("account-delete-confirmation").value = "";
+      $("account-data-panel").hidden = true;
+      signedInUser = null;
+      setAuthGate(!!authConfig.authentication_required);
+      setNotice("Your account and known private account-owned records have been permanently deleted.", "success");
+    } catch (error) {
+      status.textContent = error.message || "Account deletion failed.";
+    } finally {
+      button.disabled = false;
     }
   });
 

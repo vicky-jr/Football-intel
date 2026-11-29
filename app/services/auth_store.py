@@ -491,3 +491,133 @@ class AuthStore:
             }
             for row in rows
         ]
+
+    def export_security_events(
+        self,
+        user_id: str,
+        *,
+        now: datetime | None = None,
+    ) -> list[dict[str, Any]]:
+        """Return all retained account security events without session/token data."""
+        if not isinstance(user_id, str) or not user_id:
+            return []
+        current = now or datetime.now(timezone.utc)
+        cutoff = (current - timedelta(days=_SECURITY_EVENT_RETENTION_DAYS)).isoformat()
+        with self._connection() as db:
+            db.execute("DELETE FROM auth_security_events WHERE occurred_at < ?", (cutoff,))
+            rows = db.execute(
+                """
+                SELECT event_id,event_type,occurred_at
+                FROM auth_security_events
+                WHERE user_id=? AND occurred_at>=?
+                ORDER BY occurred_at DESC,event_id DESC
+                """,
+                (user_id, cutoff),
+            ).fetchall()
+        return [
+            {
+                "event_id": row["event_id"],
+                "event_type": row["event_type"],
+                "occurred_at": row["occurred_at"],
+            }
+            for row in rows
+        ]
+
+    def delete_account(self, user_id: str, password: str) -> dict[str, int] | None:
+        """Re-authenticate and atomically delete an account plus all known private records.
+
+        Shared provider observations, shared bookmaker reference data and global
+        taxonomies are deliberately retained. Unknown tables are never deleted.
+        """
+        if not isinstance(user_id, str) or not user_id.strip():
+            return None
+        if not isinstance(password, str) or not password or len(password) > 256:
+            return None
+
+        with self._connection() as db:
+            user = db.execute(
+                "SELECT user_id,password_salt,password_hash,password_iterations "
+                "FROM auth_users WHERE user_id=?",
+                (user_id,),
+            ).fetchone()
+            if user is None:
+                return None
+            actual = self._password_digest(
+                password,
+                bytes(user["password_salt"]),
+                int(user["password_iterations"]),
+            )
+            if not hmac.compare_digest(actual, bytes(user["password_hash"])):
+                return None
+
+            def table_columns(table: str) -> set[str]:
+                # Table identifiers below are static application-owned constants.
+                return {
+                    str(row["name"])
+                    for row in db.execute(f'PRAGMA table_info("{table}")').fetchall()
+                }
+
+            def count_rows(table: str, where_sql: str, params: tuple[Any, ...]) -> int:
+                if not table_columns(table):
+                    return 0
+                row = db.execute(
+                    f'SELECT COUNT(*) AS total FROM "{table}" WHERE {where_sql}',
+                    params,
+                ).fetchone()
+                return int(row["total"])
+
+            counts: dict[str, int] = {}
+            counts["auth_sessions"] = count_rows(
+                "auth_sessions", "user_id=?", (user_id,)
+            )
+            counts["auth_security_events"] = count_rows(
+                "auth_security_events", "user_id=?", (user_id,)
+            )
+            counts["bet_slip_submissions"] = count_rows(
+                "bet_slip_submissions", "owner_id=?", (user_id,)
+            )
+            counts["risk_entries"] = count_rows(
+                "risk_entries", "user_id=?", (user_id,)
+            )
+            counts["analyst_projects"] = count_rows(
+                "analyst_projects", "owner_id=?", (user_id,)
+            )
+            counts["analyst_notes"] = count_rows(
+                "analyst_notes",
+                "project_id IN (SELECT project_id FROM analyst_projects WHERE owner_id=?)",
+                (user_id,),
+            )
+            counts["analyst_watchlist"] = count_rows(
+                "analyst_watchlist",
+                "project_id IN (SELECT project_id FROM analyst_projects WHERE owner_id=?)",
+                (user_id,),
+            )
+            counts["alert_rules"] = count_rows(
+                "alert_rules", "owner_id=?", (user_id,)
+            )
+            counts["alert_events"] = count_rows(
+                "alert_events",
+                "rule_id IN (SELECT rule_id FROM alert_rules WHERE owner_id=?)",
+                (user_id,),
+            )
+
+            for table, column in (
+                ("bet_slip_submissions", "owner_id"),
+                ("analyst_projects", "owner_id"),
+                ("alert_rules", "owner_id"),
+                ("risk_entries", "user_id"),
+            ):
+                if column in table_columns(table):
+                    db.execute(
+                        f'DELETE FROM "{table}" WHERE "{column}"=?',
+                        (user_id,),
+                    )
+
+            # Sessions and security events are removed by the auth_users
+            # foreign-key cascades in this same transaction.
+            cursor = db.execute("DELETE FROM auth_users WHERE user_id=?", (user_id,))
+            if cursor.rowcount != 1:
+                raise RuntimeError("account deletion did not remove exactly one user")
+            counts["auth_users"] = cursor.rowcount
+        return counts
+
