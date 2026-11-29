@@ -93,7 +93,8 @@
   the provider publishes all required inputs and algorithms.
 
 ### 6. Product security and delivery
-- Complete identity lifecycle: email verification, password reset, MFA, administrator provisioning/RBAC, account deletion and remaining session-management hardening.
+- [x] Add an authenticated JSON account export and password-confirmed account deletion. Export includes known private account records; deletion atomically removes the user, sessions and known account-owned SQLite records while retaining shared platform data.
+- Complete remaining identity lifecycle: email verification, password reset, MFA, administrator provisioning/RBAC, security-event alerting and session-management hardening.
 - [x] Add a Chromium browser end-to-end test for the core text-slip → fixture/market review → full-slip confirmation → destination-offer comparison flow, using deterministic API fixtures and exercising the real served UI.
 - Extend browser coverage to account lifecycle, saved-review resume, manual corrections, stale-source blocking and privacy/deletion workflows.
 - Add security-event alerting and abuse detection, account recovery protections, secrets management and independent security review.
