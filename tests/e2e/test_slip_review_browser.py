@@ -398,6 +398,16 @@ def test_signed_in_user_can_review_and_revoke_another_session_in_browser(footbal
     def account_api(route):
         request = route.request
         path = urlparse(request.url).path
+        if path == "/api/v1/integrations/status" and request.method == "GET":
+            _json_response(route, {
+                "integrations": [],
+                "external_requests_made": False,
+                "provider_credentials_or_secret_values_returned": False,
+            })
+            return
+        if path == "/api/v1/bookmakers" and request.method == "GET":
+            _json_response(route, {"count": 0, "bookmakers": []})
+            return
         if path == "/api/v1/auth/config" and request.method == "GET":
             _json_response(route, {
                 "authentication_required": True,
