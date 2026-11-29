@@ -61,7 +61,7 @@
 - [x] Build the first browser-based slip review workspace with text/image intake, stored fixture search, exact market/selection review, explicit per-leg confirmation and all-or-nothing multi-leg resolution. The workspace now has an account/session gate when authentication is enforced; public production deployment and full identity lifecycle remain outstanding.
 - [x] Build private account-scoped submission history with automatic expiry, per-account caps, resumable draft/search/slip state, and individual or bulk deletion. Historical confirmations reset on resume; raw image bytes are never retained.
 - [x] Add manual correction controls for extracted drafts and a guided form to structure unresolved lines. Corrections remain explicitly user-supplied and force a fresh fixture/market search.
-- Build destination-offer review UI, with authorised live rechecks before slip construction.
+- [x] Build the destination-offer review UI over the verified stored-observation endpoint; label snapshots as historical and expose per-leg blockers. Live price rechecks remain a separate authorised-feed task.
 - Review and approve external-provider terms, privacy, pricing and supported-country scope before activating any third-party booking-code calls.
 - Obtain a provider API key through the provider dashboard and configure it as a server-side secret; never commit it or send it in chat.
 - Implement and independently test the first permitted bookmaker-specific code decoder and encoder from official format/API documentation.
@@ -73,6 +73,8 @@
 
 ### 6. Product security and delivery
 - Complete identity lifecycle: email verification, password reset, MFA, administrator provisioning/RBAC, account deletion and session-management UI.
+- [x] Add a Chromium browser end-to-end test for the core text-slip → fixture/market review → full-slip confirmation → destination-offer comparison flow, using deterministic API fixtures and exercising the real served UI.
+- Extend browser coverage to account lifecycle, saved-review resume, manual corrections, stale-source blocking and privacy/deletion workflows.
 - Add central security-event audit trails, account recovery protections, abuse detection, secrets management and independent security review.
 - Move production data to PostgreSQL with migrations, backups and retention.
 - Add monitoring, incident response, API quotas and privacy controls.
