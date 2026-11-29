@@ -278,6 +278,11 @@
           odds: draft.odds_decimal,
           period: draft.period_description
         }, async corrected => {
+          const previousSlipCount = state.slip.length;
+          state.slip = state.slip.filter(leg =>
+            leg.draft_id ? leg.draft_id !== draft.draft_id : leg.draft_index !== index
+          );
+          const removedSlipCount = previousSlipCount - state.slip.length;
           draft.event_description = corrected.event;
           draft.market_description = corrected.market;
           draft.selection_description = corrected.selection;
@@ -291,7 +296,11 @@
           delete draft.searchResult;
           delete draft.searchError;
           renderDrafts();
-          await persistCorrectionNotice("Draft corrected. Search again to match the revised event and market evidence.");
+          renderSlip();
+          const message = removedSlipCount
+            ? "Draft corrected and " + removedSlipCount + " previously added slip leg(s) removed. Search again and review the revised selection."
+            : "Draft corrected. Search again to match the revised event and market evidence.";
+          await persistCorrectionNotice(message);
         }, () => {
           draft.editing = false;
           renderDrafts();
@@ -342,8 +351,13 @@
           };
           state.drafts.push(manualDraft);
           state.drafts.sort((a, b) => (a.source_line_number || 0) - (b.source_line_number || 0));
+          state.slip.forEach(leg => {
+            const draftIndex = state.drafts.findIndex(item => item.draft_id === leg.draft_id);
+            if (draftIndex >= 0) leg.draft_index = draftIndex;
+          });
           state.unresolved.splice(index, 1);
           renderDrafts();
+          renderSlip();
           await persistCorrectionNotice("Unresolved line structured by you. It is still unverified; search for the exact fixture and markets.");
         }, () => {
           line.editing = false;
@@ -453,6 +467,7 @@
       }
       state.slip.push({
         identity,
+        draft_id: state.drafts[draftIndex]?.draft_id || null,
         provider_id: event.provider,
         source_event_id: event.source_event_id,
         source_book_id: market.source_book_id,
@@ -667,7 +682,11 @@
       state.unresolved = Array.isArray(saved.unresolved_lines) ? saved.unresolved_lines : [];
       // Saved confirmations are historical. Require the user to confirm every leg again.
       state.slip = Array.isArray(saved.slip)
-        ? saved.slip.map(leg => ({ ...leg, user_confirmed: false }))
+        ? saved.slip.map(leg => ({
+            ...leg,
+            draft_id: leg.draft_id || state.drafts[leg.draft_index]?.draft_id || null,
+            user_confirmed: false
+          }))
         : [];
       $("source-text").value = source.extracted_text || "";
       const modeInput = document.querySelector('input[name="mode"][value="' + mode + '"]');
