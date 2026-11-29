@@ -78,3 +78,15 @@ def test_store_rejects_raw_image_payloads_and_invalid_retention_config(tmp_path)
 
     with pytest.raises(ValueError):
         BetSlipSubmissionStore(tmp_path / "invalid.sqlite3", retention_days=0)
+
+
+
+def test_review_state_payload_is_bounded(tmp_path):
+    store = BetSlipSubmissionStore(tmp_path / "submissions.sqlite3")
+    store.create("account-one", envelope("submission-1"))
+    with pytest.raises(ValueError, match="1 MB"):
+        store.set_review_state(
+            "account-one",
+            "submission-1",
+            {"notes": "x" * 1_000_001},
+        )
