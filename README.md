@@ -317,3 +317,9 @@ search, region filters and verification summaries. Trusted internal mutations no
 write append-only, hash-chained audit events for operator and source-identity review
 decisions; public write and audit-read routes remain disabled until authentication
 and role-based access control exist. See [the persistent directory design](docs/global-bookmaker-directory.md).
+
+The browser workspace now includes a read-only **Data connections** panel. It shows
+server-side secret presence (never secret values), locally persisted scan summaries,
+provider health records and the global bookmaker candidate directory. Its status
+endpoint makes no external provider calls. A configured key is not treated as proof
+of entitlement or commercial data rights, and directory presence is not live access.
