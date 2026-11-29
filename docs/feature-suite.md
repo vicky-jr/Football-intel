@@ -165,13 +165,15 @@ continuous factuality evaluation. No conversational AI assistant has been deploy
 
 Implemented: authenticated intake stores extracted text, source fingerprints, workflow
 mode and structured interpretation in a SQLite account-scoped record. History reads,
-detail views and deletion use the server-side account ID; caller-supplied owner IDs are
-not accepted. Records expire after a configurable retention period (90 days by default)
-and are capped per account (200 by default). Users can delete individual records or all
-of their history. Original uploaded image bytes are never accepted by the store.
+detail views, resumable review-state writes and deletion use the server-side account ID;
+caller-supplied owner IDs are not accepted. Records expire after a configurable retention
+period (90 days by default) and are capped per account (200 by default). Users can delete
+individual records or all of their history. Review drafts, fixture search results and
+selected slip legs can be restored; historical leg confirmations are reset on resume and
+must be made again. Original uploaded image bytes are never accepted by the store.
 
-Remaining: manual correction/replacement controls, a full resume-review workflow,
-retention-policy UX for administrators and production database migration/backup controls.
+Remaining: manual correction/replacement controls, retention-policy UX for administrators
+and production database migration/backup controls.
 The saved history is not evidence that any fixture, market, price or selection has been
 verified, and does not trigger predictions or bet placement.
 
