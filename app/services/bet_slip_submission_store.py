@@ -263,7 +263,9 @@ class BetSlipSubmissionStore:
         owner = self._validate_owner(owner_id)
         if not isinstance(state, dict):
             raise ValueError("review state must be an object")
-        state_json = json.dumps(state, ensure_ascii=False, separators=(",", ":"), default=str)
+        state_json = json.dumps(state, ensure_ascii=False, separators=(",", ":"))
+        if len(state_json.encode("utf-8")) > 1_000_000:
+            raise ValueError("review state exceeds the 1 MB limit")
         now = datetime.now(timezone.utc)
         with self._connection() as db:
             self._purge_expired(db, owner, now)

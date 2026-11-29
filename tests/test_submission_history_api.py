@@ -71,3 +71,77 @@ def test_submission_history_requires_an_authenticated_account():
     guest = TestClient(app)
     response = guest.get("/api/v1/bet-slips/submissions/history")
     assert response.status_code == 401
+
+
+
+def test_saved_review_state_can_be_resumed_and_is_owner_scoped():
+    first = TestClient(app)
+    second = TestClient(app)
+    _register(first)
+    created = first.post(
+        "/api/v1/bet-slips/submissions/text",
+        json={
+            "text": "Arsenal vs Chelsea | Match Result | Arsenal | 1.80",
+            "mode": "my_selections",
+        },
+    )
+    assert created.status_code == 200
+    submission_id = created.json()["submission_id"]
+
+    state = {
+        "workflow_mode": "my_selections",
+        "draft_count": 1,
+        "drafts": [{
+            "event_description": "Arsenal vs Chelsea",
+            "market_description": "Match Result",
+            "selection_description": "Arsenal",
+            "odds_decimal": 1.80,
+            "searchResult": {"candidates": [{"event": {"name": "Arsenal vs Chelsea"}}]},
+        }],
+        "unresolved_lines": [{"raw_text": "needs clarification"}],
+        "slip": [{
+            "provider_id": "feed-a",
+            "source_event_id": "event-a",
+            "source_market_id": "market-a",
+            "source_book_id": "book-a",
+            "source_selection_id": "selection-a",
+            "user_confirmed": True,
+        }],
+    }
+    saved = first.post(
+        f"/api/v1/bet-slips/submissions/history/{submission_id}/review-state",
+        json=state,
+    )
+    assert saved.status_code == 200, saved.text
+    detail = first.get(f"/api/v1/bet-slips/submissions/history/{submission_id}").json()["submission"]
+    assert detail["review_state"]["drafts"][0]["searchResult"]["candidates"][0]["event"]["name"] == "Arsenal vs Chelsea"
+    assert detail["review_state"]["slip"][0]["source_event_id"] == "event-a"
+
+    _register(second)
+    foreign = second.post(
+        f"/api/v1/bet-slips/submissions/history/{submission_id}/review-state",
+        json=state,
+    )
+    assert foreign.status_code == 404
+
+
+def test_review_state_rejects_wrong_mode_and_unsupported_shapes():
+    client = TestClient(app)
+    _register(client)
+    created = client.post(
+        "/api/v1/bet-slips/submissions/text",
+        json={"text": "Arsenal win @ 1.80", "mode": "my_selections"},
+    )
+    submission_id = created.json()["submission_id"]
+
+    wrong_mode = client.post(
+        f"/api/v1/bet-slips/submissions/history/{submission_id}/review-state",
+        json={"workflow_mode": "improve_selections", "draft_count": 0, "drafts": []},
+    )
+    assert wrong_mode.status_code == 422
+
+    unsupported = client.post(
+        f"/api/v1/bet-slips/submissions/history/{submission_id}/review-state",
+        json={"workflow_mode": "my_selections", "draft_count": 0, "drafts": [], "owner_id": "attacker"},
+    )
+    assert unsupported.status_code == 422
