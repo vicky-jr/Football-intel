@@ -78,3 +78,20 @@ class AnalystWorkspaceStore:
     def list_watchlist(self,project_id:str)->list[dict[str,Any]]:
         with self._connection() as db:rows=db.execute("SELECT item_key,item_type,label FROM analyst_watchlist WHERE project_id=? ORDER BY item_type,item_key",(project_id,)).fetchall()
         return [dict(x) for x in rows]
+    def export_owner_data(self, owner_id: str) -> dict[str, Any]:
+        """Export only projects and their notes/watchlists owned by one account."""
+        if not isinstance(owner_id, str) or not owner_id.strip():
+            raise ValueError("owner_id is required")
+        projects = self.list_projects(owner_id.strip())
+        exported = []
+        for project in projects:
+            project_id = project["project_id"]
+            item = {
+                key: value for key, value in project.items()
+                if key != "owner_id"
+            }
+            item["notes"] = self.list_notes(project_id)
+            item["watchlist"] = self.list_watchlist(project_id)
+            exported.append(item)
+        return {"projects": exported, "project_count": len(exported)}
+
