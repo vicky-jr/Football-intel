@@ -90,7 +90,6 @@ def test_oddsrelay_access_check_distinguishes_region_catalogue_from_keyed_raw_co
 
     assert body["usage"]["tokens_used"] == 0
     assert body["paid_odds_requests_made"] is False
-    assert "odds" not in [call for call in provider.calls if call not in {"regions", "usage", "coverage", "books", "sports", "close"}]
     assert provider.calls == ["regions", "usage", "coverage", "books", "sports", "close"]
 
 
