@@ -30,6 +30,13 @@ to predict the next independent outcome.
   competition collection. Raw odds calls consume provider tokens and are never made
   during app startup. No API key, live collection or business-use licence is yet
   configured or verified; trial access must remain within the supplier's terms.
+- **The Odds API v4 adapter:** optional global/international current-odds source
+  using a quota-free sports catalogue and explicit featured-market scans. Bookmaker
+  IDs are learned from event-level odds responses; current regional and market scope
+  is retained in each source snapshot. The public free Starter plan lists 500 credits
+  per month; each odds query is budgeted at markets × regions, and collection requires
+  an explicit CLI confirmation and a per-run credit ceiling. Nigeria is not a listed
+  region; historical odds are paid-only. No API key or live collection is configured.
 - **Market identity:** versioned canonical definitions and explicit provider mappings.
   Unknown markets remain unclassified; there are no production bookmaker mappings loaded.
 - **Settlement rules:** persistent, versioned rule profiles and semantic comparison.
@@ -287,14 +294,16 @@ are optional; use IDs returned by the discovery feed rather than guessing them.
 
 ## Important production limitations
 
-No bookmaker feed or live result provider is currently verified. The Sportradar Prematch adapter and the optional OddsRelay Nigeria raw-odds adapter have been implemented and tested using mocked API
-responses, but neither has completed a live authenticated scan. Account entitlements,
+No bookmaker feed or live result provider is currently verified. The Sportradar Prematch adapter, OddsRelay Nigeria raw-odds adapter and The Odds API v4 international adapter have been implemented and tested using mocked API
+responses, but none has completed a live authenticated scan. Account entitlements,
 regional bookmaker coverage, terms, storage rights and redistribution rights must be
-confirmed before either is described as a live integrated source. The browser Data
+confirmed before any is described as a live integrated source. The browser Data
 connections panel reports only server-side key presence and local scan history; it
-does not perform provider probes. The current Sportradar adapter handles competition-
-based and stage-based pre-match schedules. Live Odds, player-props and futures
-packages are not yet implemented.
+does not perform provider probes. The Odds API v4 adapter covers only selected
+featured markets/regions per request (not every bookmaker market) and the free plan
+does not provide historical odds. Nigeria is not among its listed regions. The current
+Sportradar adapter handles competition-based and stage-based pre-match schedules.
+Live Odds, player-props and futures packages are not yet implemented.
 
 The API is an engineering MVP and is not production-secure for public multi-user use.
 Before deployment it needs authentication, role-based access control, tenant isolation,
