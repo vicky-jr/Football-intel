@@ -104,3 +104,49 @@ def test_session_management_lists_current_session_and_revokes_only_owned_other_s
     assert revoked.json()["status"] == "session_revoked"
     assert auth_store.session_for_token(first_session["session_token"]) is None
     assert auth_store.session_for_token(current_session["session_token"]) is not None
+
+
+
+def test_security_event_endpoint_is_private_and_records_authentication_failures():
+    from app.api.auth import auth_store
+
+    owner = auth_store.register_user(f"{uuid4().hex}@example.test", PASSWORD)
+    another = auth_store.register_user(f"{uuid4().hex}@example.test", PASSWORD)
+    owner_session = auth_store.create_session(owner["user_id"])
+    another_session = auth_store.create_session(another["user_id"])
+    session_client = TestClient(app)
+
+    failed_login = session_client.post(
+        "/api/v1/auth/login",
+        json={"email": owner["email"], "password": "incorrect password"},
+    )
+    assert failed_login.status_code == 401
+    owner_context = {
+        "cookies": {
+            "fi_session": owner_session["session_token"],
+            "fi_csrf": owner_session["csrf_token"],
+        }
+    }
+    another_context = {
+        "cookies": {
+            "fi_session": another_session["session_token"],
+            "fi_csrf": another_session["csrf_token"],
+        }
+    }
+    owner_history = session_client.get("/api/v1/auth/security-events", **owner_context)
+    assert owner_history.status_code == 200
+    events = owner_history.json()["events"]
+    assert any(item["event_type"] == "login_failed" for item in events)
+    assert any(item["event_type"] == "account_registered" for item in events)
+    assert all(set(item) == {"event_id", "event_type", "occurred_at"} for item in events)
+    assert owner_session["session_token"] not in owner_history.text
+    assert owner_session["csrf_token"] not in owner_history.text
+    assert owner["email"] not in owner_history.text
+
+    other_history = session_client.get("/api/v1/auth/security-events", **another_context)
+    assert other_history.status_code == 200
+    assert not any(item["event_type"] == "login_failed" for item in other_history.json()["events"])
+    assert session_client.get("/api/v1/auth/security-events").status_code == 401
+    assert session_client.get(
+        "/api/v1/auth/security-events?limit=101", **owner_context
+    ).status_code == 422

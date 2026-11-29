@@ -72,6 +72,11 @@ class AuthenticationMiddleware(BaseHTTPMiddleware):
             csrf_cookie = request.cookies.get(CSRF_COOKIE_NAME)
             csrf_header = request.headers.get("X-CSRF-Token")
             if not self.auth_store.verify_csrf(session, csrf_cookie, csrf_header):
+                self.auth_store.record_security_event(
+                    session["user"]["user_id"],
+                    "csrf_validation_failed",
+                    session_id=session["session_id"],
+                )
                 return JSONResponse(
                     {"detail": "csrf_validation_failed"},
                     status_code=403,

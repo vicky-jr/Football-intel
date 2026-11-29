@@ -58,6 +58,7 @@
       <span id="auth-user-label"></span>
       <div class="auth-session-actions">
         <button id="auth-manage-sessions" class="small-button" type="button" aria-expanded="false" aria-controls="session-management-panel">Manage sessions</button>
+        <button id="auth-security-activity" class="small-button" type="button" aria-expanded="false" aria-controls="security-activity-panel">Security activity</button>
         <button id="auth-logout" class="small-button" type="button">Sign out</button>
       </div>
     </div>
@@ -71,6 +72,17 @@
       </div>
       <p id="session-management-status" class="helper" role="status" aria-live="polite"></p>
       <div id="session-list" class="session-list"></div>
+    </section>
+    <section id="security-activity-panel" class="panel security-activity-panel" hidden aria-labelledby="security-activity-title">
+      <div class="section-heading">
+        <span class="step">LOG</span>
+        <div>
+          <h2 id="security-activity-title">Recent security activity</h2>
+          <p>Review recent sign-ins and account-session changes. Records are retained for up to 180 days; raw IP addresses and authentication secrets are not stored here.</p>
+        </div>
+      </div>
+      <p id="security-activity-status" class="helper" role="status" aria-live="polite"></p>
+      <div id="security-activity-list" class="security-activity-list"></div>
     </section>
 
     <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>

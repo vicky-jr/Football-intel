@@ -121,11 +121,11 @@ The API now includes a local account and session foundation. Passwords are store
 
 To enforce authentication, set `FOOTBALL_INTEL_ENV=production` or `FOOTBALL_INTEL_REQUIRE_AUTH=true`. Production mode requires authentication by default and enables Secure cookies by default; serve it only over HTTPS. Registration is disabled by default in production. Provision initial or invited accounts on the server with `python scripts/create_user.py`; the utility prompts for the password without exposing it in process arguments. Public self-registration can be enabled with `FOOTBALL_INTEL_REGISTRATION_ENABLED=true` only where suitable account-verification and abuse controls exist. Local development defaults to authentication not being required so the API can be explored without a login.
 
-The account workspace also includes active-session management: signed-in users can review session creation/expiry times and revoke other active sessions. Session identifiers are account-scoped, and raw session/CSRF tokens are never returned by the session-list endpoint. This does not replace password recovery, MFA or independent security review.
+The account workspace includes active-session management and a recent security-activity view. Signed-in users can review session creation/expiry times, revoke other active sessions, and inspect account-scoped registration, sign-in, session and CSRF events. Security history is retained for up to 180 days; anonymous failed sign-ins cannot be attributed to an account. Audit records do not store raw IP addresses, email addresses, passwords, session tokens or CSRF tokens. This does not replace password recovery, MFA, security-event alerting or independent security review.
 
 This is an authentication foundation, not a complete identity platform or a public-production security certification. Email verification, password recovery, MFA, administrator provisioning/roles, account deletion, security-event alerting and a formal security review are still required before an internet-facing multi-user launch. When authentication is not required in local development, legacy owner-id parameters remain available for development compatibility; they are overridden by the authenticated account whenever a valid session is present.
 
-Auth endpoints: `/api/v1/auth/config`, `/api/v1/auth/register`, `/api/v1/auth/login`, `/api/v1/auth/me` and `/api/v1/auth/logout`.
+Auth endpoints: `/api/v1/auth/config`, `/api/v1/auth/register`, `/api/v1/auth/login`, `/api/v1/auth/me`, `/api/v1/auth/sessions`, `/api/v1/auth/security-events` and `/api/v1/auth/logout`.
 
 ## Browser workspace
 

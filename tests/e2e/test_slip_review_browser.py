@@ -378,6 +378,17 @@ def test_signed_in_user_can_review_and_revoke_another_session_in_browser(footbal
                 "submissions": [],
             })
             return
+        if path == "/api/v1/auth/security-events" and request.method == "GET":
+            _json_response(route, {
+                "count": 3,
+                "retention_days": 180,
+                "events": [
+                    {"event_id": "event-1", "event_type": "login_succeeded", "occurred_at": "2026-11-29T07:00:00+00:00"},
+                    {"event_id": "event-2", "event_type": "login_failed", "occurred_at": "2026-11-28T16:00:00+00:00"},
+                    {"event_id": "event-3", "event_type": "session_revoked", "occurred_at": "2026-11-27T08:00:00+00:00"},
+                ],
+            })
+            return
         if path == "/api/v1/auth/sessions" and request.method == "GET":
             captured["session_reads"] += 1
             sessions = [{
@@ -421,6 +432,13 @@ def test_signed_in_user_can_review_and_revoke_another_session_in_browser(footbal
             expect(page.locator("#auth-gate")).to_be_hidden()
             expect(page.locator("#auth-session-bar")).to_be_visible()
             expect(page.locator("#auth-user-label")).to_contain_text("analyst@example.test")
+
+            page.get_by_role("button", name="Security activity").click()
+            expect(page.locator("#security-activity-panel")).to_be_visible()
+            expect(page.locator("#security-activity-list")).to_contain_text("Successful sign-in")
+            expect(page.locator("#security-activity-list")).to_contain_text("Failed sign-in attempt")
+            expect(page.locator("#security-activity-list")).to_contain_text("Session revoked")
+            expect(page.locator("#security-activity-status")).to_contain_text("180 days")
 
             page.get_by_role("button", name="Manage sessions").click()
             expect(page.locator("#session-management-panel")).to_be_visible()

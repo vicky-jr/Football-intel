@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const state = { drafts: [], unresolved: [], slip: [], submission: null, busy: false, canonicalLegs: null, bookmakers: [], portabilityResult: null, activeSessions: [] };
+  const state = { drafts: [], unresolved: [], slip: [], submission: null, busy: false, canonicalLegs: null, bookmakers: [], portabilityResult: null, activeSessions: [], securityEvents: [] };
   let reviewSaveQueue = Promise.resolve();
   const $ = (id) => document.getElementById(id);
   const notice = $("notice");
@@ -50,10 +50,15 @@
     $("submission-history-section").hidden = !signedInUser;
     if (!signedInUser) {
       state.activeSessions = [];
+      state.securityEvents = [];
       $("session-management-panel").hidden = true;
       $("auth-manage-sessions").setAttribute("aria-expanded", "false");
       $("session-list").replaceChildren();
       $("session-management-status").textContent = "";
+      $("security-activity-panel").hidden = true;
+      $("auth-security-activity").setAttribute("aria-expanded", "false");
+      $("security-activity-list").replaceChildren();
+      $("security-activity-status").textContent = "";
       $("history-list").replaceChildren();
       $("history-detail").hidden = true;
     } else {
@@ -1086,6 +1091,7 @@
           try {
             await requestJSON("/api/v1/auth/sessions/" + encodeURIComponent(session.session_id) + "/revoke", {});
             await loadActiveSessions();
+            if (!$("security-activity-panel").hidden) await loadSecurityEvents();
             setNotice("The selected session has been revoked.", "success");
           } catch (error) {
             revoke.disabled = false;
@@ -1112,6 +1118,51 @@
     }
   }
 
+
+  const SECURITY_EVENT_LABELS = {
+    account_registered: "Account created",
+    login_succeeded: "Successful sign-in",
+    login_failed: "Failed sign-in attempt",
+    login_rate_limited: "Sign-in rate limit reached",
+    session_created: "New session created",
+    session_revoked: "Session revoked",
+    signed_out: "Signed out",
+    csrf_validation_failed: "Security check failed"
+  };
+
+  function renderSecurityEvents() {
+    const list = $("security-activity-list");
+    list.replaceChildren();
+    if (!state.securityEvents.length) {
+      list.append(node("p", "helper", "No recent account security events were found."));
+      return;
+    }
+    state.securityEvents.forEach(event => {
+      const card = node("article", "security-event-card");
+      const details = node("div", "session-details");
+      details.append(node("strong", "", SECURITY_EVENT_LABELS[event.event_type] || "Account security event"));
+      details.append(node("p", "", formatSessionDate(event.occurred_at)));
+      card.append(details);
+      list.append(card);
+    });
+  }
+
+  async function loadSecurityEvents() {
+    if (!signedInUser) return;
+    $("security-activity-status").textContent = "Loading recent security activity…";
+    try {
+      const body = await getJSON("/api/v1/auth/security-events?limit=50");
+      state.securityEvents = Array.isArray(body.events) ? body.events : [];
+      $("security-activity-status").textContent =
+        state.securityEvents.length + " recent event(s). History is retained for up to " +
+        (body.retention_days || 180) + " days.";
+      renderSecurityEvents();
+    } catch (error) {
+      $("security-activity-status").textContent = error.message || "Could not load security activity.";
+      $("security-activity-list").replaceChildren();
+    }
+  }
+
   async function refreshAccount() {
     try {
       const configResponse = await fetch("/api/v1/auth/config", { credentials: "same-origin" });
@@ -1128,6 +1179,7 @@
         setAuthGate(false);
         await refreshSubmissionHistory();
         await loadActiveSessions();
+        await loadSecurityEvents();
       } else {
         signedInUser = null;
         setAuthGate(true);
@@ -1159,6 +1211,7 @@
       setAuthGate(false);
       await refreshSubmissionHistory();
       await loadActiveSessions();
+      await loadSecurityEvents();
       $("auth-password").value = "";
       setNotice(action === "register" ? "Account created. Your private workspace is ready." : "Signed in successfully.", "success");
     } catch (error) {
@@ -1176,6 +1229,12 @@
     panel.hidden = !panel.hidden;
     $("auth-manage-sessions").setAttribute("aria-expanded", String(!panel.hidden));
     if (!panel.hidden) await loadActiveSessions();
+  });
+  $("auth-security-activity").addEventListener("click", async () => {
+    const panel = $("security-activity-panel");
+    panel.hidden = !panel.hidden;
+    $("auth-security-activity").setAttribute("aria-expanded", String(!panel.hidden));
+    if (!panel.hidden) await loadSecurityEvents();
   });
   $("auth-logout").addEventListener("click", async () => {
     try {

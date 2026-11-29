@@ -109,3 +109,53 @@ def test_session_revocation_requires_matching_account_owner(tmp_path):
     target_id = store.session_for_token(target["session_token"])["session_id"]
     assert store.revoke_session_by_id(owner["user_id"], target_id) is False
     assert store.session_for_token(target["session_token"]) is not None
+
+
+
+def test_security_events_are_account_scoped_secret_free_and_retention_bounded(tmp_path):
+    path = tmp_path / "auth.sqlite3"
+    store = AuthStore(path, password_iterations=100_000)
+    owner = store.register_user("owner@example.com", PASSWORD)
+    another = store.register_user("another@example.com", PASSWORD)
+    session = store.create_session(owner["user_id"])
+    store.create_session(another["user_id"])
+    session_id = store.session_for_token(session["session_token"])["session_id"]
+
+    store.record_security_event(owner["user_id"], "login_succeeded", session_id=session_id)
+    store.record_security_event(owner["user_id"], "login_failed")
+    store.record_security_event(None, "login_failed")
+    owner_events = store.list_security_events(owner["user_id"])
+    other_events = store.list_security_events(another["user_id"])
+
+    assert {item["event_type"] for item in owner_events} >= {
+        "account_registered", "session_created", "login_succeeded", "login_failed"
+    }
+    assert all(set(item) == {"event_id", "event_type", "occurred_at"} for item in owner_events)
+    assert not any(another["user_id"] in str(item) for item in owner_events)
+    assert {item["event_type"] for item in other_events} == {
+        "account_registered", "session_created"
+    }
+    with sqlite3.connect(path) as db:
+        columns = [row[1] for row in db.execute("PRAGMA table_info(auth_security_events)")]
+        rows = db.execute(
+            "SELECT event_type, user_id, session_id FROM auth_security_events"
+        ).fetchall()
+    assert "password" not in columns and "email" not in columns and "ip_address" not in columns
+    assert session["session_token"] not in str(rows)
+    assert session["csrf_token"] not in str(rows)
+
+    old = datetime.now(timezone.utc) - timedelta(days=181)
+    store.record_security_event(owner["user_id"], "login_failed", occurred_at=old)
+    assert all(
+        item["event_type"] != "login_failed" or item["occurred_at"] > old.isoformat()
+        for item in store.list_security_events(owner["user_id"])
+    )
+
+
+def test_security_event_types_and_limits_are_validated(tmp_path):
+    store = AuthStore(tmp_path / "auth.sqlite3", password_iterations=100_000)
+    user = store.register_user("person@example.com", PASSWORD)
+    with pytest.raises(ValueError):
+        store.record_security_event(user["user_id"], "untrusted-event")
+    with pytest.raises(ValueError):
+        store.list_security_events(user["user_id"], limit=101)
