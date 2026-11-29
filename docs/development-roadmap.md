@@ -30,8 +30,16 @@
 ## Next build priorities
 
 ### 1. Verified live data
+- [x] Implement an optional OddsRelay raw-bookmaker adapter with cursor pagination,
+  bookmaker-native market/selection preservation, a free account-scope check and a
+  quote-first single-competition collection command. Actual raw-board calls are
+  token-priced and require an explicit execution flag plus data-use confirmation.
+  The adapter is not live-verified until a key, entitlement, authorised data use and
+  successful feed scan are confirmed.
 - Verify Sportradar routes, plan entitlement, available bookmakers, market packages,
   regions, polling cadence, historical access and storage/display rights.
+- Verify OddsRelay's region/bookmaker entitlement and trial/business rights before
+  any user-facing collection; see [the access plan](bookmaker-access-research.md).
 - Identify direct bookmaker feeds only where authorised.
 - Build one live provider end-to-end with exact coverage and freshness reporting.
 - Preserve raw responses, provider timestamps, request IDs, pagination cursors and
