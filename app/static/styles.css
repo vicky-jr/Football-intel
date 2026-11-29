@@ -135,6 +135,7 @@ code { color: #b9eee8; background: #102b30; padding: 2px 5px; border-radius: 4px
 
 
 /* Account gate */
+.auth-gate[hidden] { display: none; }
 .auth-gate {
   display: grid;
   grid-template-columns: minmax(0, .9fr) minmax(280px, 1.1fr);
