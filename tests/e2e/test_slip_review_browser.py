@@ -477,6 +477,23 @@ def test_signed_in_user_can_review_and_revoke_another_session_in_browser(footbal
         if path == "/api/v1/bookmakers" and request.method == "GET":
             _json_response(route, {"count": 0, "bookmakers": []})
             return
+        if path == "/api/v1/auth/data-export" and request.method == "GET":
+            _json_response(route, {
+                "format": "football-intel-account-export",
+                "format_version": 1,
+                "account": {"email": "analyst@example.test"},
+                "data": {},
+                "not_included": {"passwords_and_password_hashes": "never exported"},
+            })
+            return
+        if path == "/api/v1/auth/account" and request.method == "DELETE":
+            captured["account_delete_request"] = request.post_data_json
+            captured["account_delete_csrf"] = request.headers.get("x-csrf-token")
+            _json_response(route, {
+                "status": "account_deleted",
+                "deleted_records": {"auth_users": 1, "analyst_projects": 2},
+            })
+            return
         if path == "/api/v1/auth/config" and request.method == "GET":
             _json_response(route, {
                 "authentication_required": True,
@@ -596,5 +613,26 @@ def test_signed_in_user_can_review_and_revoke_another_session_in_browser(footbal
             assert captured["csrf_header"] == "browser-e2e-csrf-token"
             assert captured["session_reads"] >= 2
             assert "browser-e2e-csrf-token" not in page.locator("body").inner_text()
+
+            page.get_by_role("button", name="Account data").click()
+            expect(page.locator("#account-data-panel")).to_be_visible()
+            with page.expect_download() as download_info:
+                page.get_by_role("button", name="Download my data").click()
+            download = download_info.value
+            assert download.suggested_filename == "football-intel-account-export.json"
+
+            page.get_by_role("button", name="Show deletion options").click()
+            expect(page.locator("#account-deletion-panel")).to_be_visible()
+            page.locator("#account-delete-password").fill("test-account-password")
+            page.locator("#account-delete-confirmation").fill("DELETE MY ACCOUNT")
+            page.on("dialog", lambda dialog: dialog.accept())
+            page.get_by_role("button", name="Permanently delete my account").click()
+            expect(page.locator("#auth-gate")).to_be_visible()
+            expect(page.locator("#auth-session-bar")).to_be_hidden()
+            assert captured["account_delete_request"] == {
+                "password": "test-account-password",
+                "confirmation": "DELETE MY ACCOUNT",
+            }
+            assert captured["account_delete_csrf"] == "browser-e2e-csrf-token"
         finally:
             browser.close()
