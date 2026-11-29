@@ -53,3 +53,53 @@ def test_authenticated_workspace_risk_and_alert_records_use_server_owner():
     foreign_rule = alert_store.create_rule(owner_id="another-account", provider_id="provider-a", comparable_market_key="private-market")
     denied_rule = client.post(f"/api/v1/alerts/rules/{foreign_rule['rule_id']}/enabled", json={"enabled": False})
     assert denied_rule.status_code == 404
+
+
+
+def test_session_management_lists_current_session_and_revokes_only_owned_other_sessions():
+    from app.api.auth import auth_store
+
+    first_user = auth_store.register_user(f"{uuid4().hex}@example.test", PASSWORD)
+    first_session = auth_store.create_session(first_user["user_id"])
+    current_session = auth_store.create_session(first_user["user_id"])
+    foreign_user = auth_store.register_user(f"{uuid4().hex}@example.test", PASSWORD)
+    foreign_session = auth_store.create_session(foreign_user["user_id"])
+    current_context = {
+        "cookies": {
+            "fi_session": current_session["session_token"],
+            "fi_csrf": current_session["csrf_token"],
+        }
+    }
+
+    listing = client.get("/api/v1/auth/sessions", **current_context)
+    assert listing.status_code == 200
+    sessions = listing.json()["sessions"]
+    assert listing.json()["active_count"] >= 2
+    assert all("session_token" not in item and "csrf_token" not in item for item in sessions)
+    current = next(item for item in sessions if item["is_current"])
+    assert current["session_id"] == auth_store.session_for_token(current_session["session_token"])["session_id"]
+    first = next(item for item in sessions if item["session_id"] == auth_store.session_for_token(first_session["session_token"])["session_id"])
+    assert first["is_current"] is False
+
+    current_revoke = client.post(
+        f"/api/v1/auth/sessions/{current['session_id']}/revoke",
+        **current_context,
+    )
+    assert current_revoke.status_code == 409
+
+    foreign_id = auth_store.session_for_token(foreign_session["session_token"])["session_id"]
+    foreign_revoke = client.post(
+        f"/api/v1/auth/sessions/{foreign_id}/revoke",
+        **current_context,
+    )
+    assert foreign_revoke.status_code == 404
+    assert auth_store.session_for_token(foreign_session["session_token"]) is not None
+
+    revoked = client.post(
+        f"/api/v1/auth/sessions/{first['session_id']}/revoke",
+        **current_context,
+    )
+    assert revoked.status_code == 200
+    assert revoked.json()["status"] == "session_revoked"
+    assert auth_store.session_for_token(first_session["session_token"]) is None
+    assert auth_store.session_for_token(current_session["session_token"]) is not None
