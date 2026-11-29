@@ -205,6 +205,9 @@ def test_the_odds_api_rejects_missing_keys_unsafe_sport_keys_and_invalid_scope(m
     for unsafe_base in (
         "http://api.the-odds-api.com",
         "https://attacker.example",
+        "https://api.the-odds-api.com:8443",
+        "https://user:password@api.the-odds-api.com",
+        "https://api.the-odds-api.com/alternate-root",
     ):
         with pytest.raises(ValueError, match="official api.the-odds-api.com host"):
             TheOddsAPIClient(api_key="must-not-be-sent", base_url=unsafe_base)
