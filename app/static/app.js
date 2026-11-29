@@ -535,6 +535,7 @@
 
   async function confirmSlip() {
     if (state.busy || !state.slip.length || !state.slip.every(leg => leg.user_confirmed)) return;
+    clearPortability();
     setBusy(true);
     setNotice("Rechecking every leg and verified mapping before resolving the complete slip…");
     resolutionResult.hidden = true;
@@ -652,6 +653,7 @@
 
   async function preparePortabilityReview() {
     const section = $("portability-section");
+    state.portabilityResult = null;
     section.hidden = false;
     $("portability-result").replaceChildren();
     setPortabilityStatus("Load the bookmaker directory, then choose the original and destination operators.");
