@@ -249,12 +249,12 @@ class TheOddsAPIProvider:
         if cache_key in self._events_cache:
             return list(self._events_cache[cache_key])
 
+        commence_from, commence_to = self._date_window(date)
         await self.list_sports()
         sport = self._sports_by_key.get(str(competition_id))
         if sport is None:
             raise KeyError(f"sport key was not present in The Odds API catalogue: {competition_id}")
 
-        commence_from, commence_to = self._date_window(date)
         raw_events = await self.client.get_odds(
             str(competition_id),
             regions=self.regions,
