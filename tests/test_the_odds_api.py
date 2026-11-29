@@ -248,3 +248,39 @@ def test_the_odds_api_validates_sports_schema_and_dates():
 
     with pytest.raises(ValueError, match="YYYY-MM-DD"):
         asyncio.run(TheOddsAPIProvider(client=object()).list_events("soccer_epl", "not-a-date"))
+
+
+def test_the_odds_api_current_odds_marks_past_commencement_as_in_play_not_completed():
+    def handler(request):
+        if request.url.path == "/v4/sports/":
+            return httpx.Response(200, json=[
+                {"key": "soccer_epl", "group": "Soccer", "title": "EPL"}
+            ], request=request)
+        if request.url.path == "/v4/sports/soccer_epl/odds/":
+            return httpx.Response(200, json=[{
+                "id": "live-event",
+                "sport_key": "soccer_epl",
+                "sport_title": "EPL",
+                "commence_time": "2026-11-28T12:00:00Z",
+                "home_team": "Team A",
+                "away_team": "Team B",
+                "bookmakers": [],
+            }], request=request)
+        raise AssertionError(f"unexpected request: {request.url}")
+
+    async def run():
+        client = TheOddsAPIClient(
+            api_key="test-key",
+            transport=httpx.MockTransport(handler),
+        )
+        provider = TheOddsAPIProvider(client=client)
+        try:
+            events = await provider.list_events("soccer_epl", "2026-11-28")
+            return events
+        finally:
+            await provider.close()
+
+    events = asyncio.run(run())
+    assert len(events) == 1
+    assert events[0].status == "in_play"
+    assert events[0].status != "completed"
