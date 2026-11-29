@@ -24,11 +24,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from app.providers.the_odds_api import (
-    FEATURED_MARKETS,
-    SUPPORTED_REGIONS,
-    TheOddsAPIProvider,
-)
+from app.providers.the_odds_api import TheOddsAPIProvider
 from app.providers.registry import ProviderRegistry
 from app.services.ingestion import IngestionOrchestrator
 from app.services.market_inventory import MarketInventory
