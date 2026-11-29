@@ -86,6 +86,19 @@ class BetSlipSubmissionStore:
         return owner_id.strip()
 
     @staticmethod
+    def _contains_binary_payload(value: Any) -> bool:
+        if isinstance(value, (bytes, bytearray, memoryview)):
+            return True
+        if isinstance(value, dict):
+            forbidden_keys = {"image_bytes", "original_image_bytes", "raw_image_bytes"}
+            for key, item in value.items():
+                if str(key).casefold() in forbidden_keys or BetSlipSubmissionStore._contains_binary_payload(item):
+                    return True
+        if isinstance(value, (list, tuple)):
+            return any(BetSlipSubmissionStore._contains_binary_payload(item) for item in value)
+        return False
+
+    @staticmethod
     def _summary(row: sqlite3.Row) -> dict[str, Any]:
         return {
             "submission_id": row["submission_id"],
@@ -129,7 +142,7 @@ class BetSlipSubmissionStore:
         fingerprint = source.get("sha256")
         if not isinstance(fingerprint, str) or len(fingerprint) != 64:
             raise ValueError("submission source fingerprint is invalid")
-        if "image_bytes" in envelope or "original_image" in envelope:
+        if self._contains_binary_payload(envelope):
             raise ValueError("original image bytes must not be persisted")
         interpretation = envelope.get("interpretation", {})
         if not isinstance(interpretation, dict):
@@ -153,7 +166,7 @@ class BetSlipSubmissionStore:
         stored_envelope["source_evidence"] = stored_source
         # JSON serialisation also ensures no binary image payload can slip into storage.
         payload_json = json.dumps(
-            stored_envelope, ensure_ascii=False, separators=(",", ":"), default=str
+            stored_envelope, ensure_ascii=False, separators=(",", ":")
         )
         with self._connection() as db:
             self._purge_expired(db, owner, current)
