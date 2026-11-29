@@ -295,3 +295,33 @@ class BetSlipSubmissionStore:
                 (owner,),
             )
         return cursor.rowcount
+    def export_all(
+        self,
+        owner_id: str,
+        *,
+        now: datetime | None = None,
+    ) -> list[dict[str, Any]]:
+        """Return every unexpired submission owned by an account for portability."""
+        owner = self._validate_owner(owner_id)
+        current = now or datetime.now(timezone.utc)
+        if current.tzinfo is None or current.utcoffset() is None:
+            raise ValueError("now must be timezone-aware")
+        with self._connection() as db:
+            self._purge_expired(db, owner, current.astimezone(timezone.utc))
+            rows = db.execute(
+                """
+                SELECT * FROM bet_slip_submissions
+                WHERE owner_id = ?
+                ORDER BY created_at DESC, submission_id DESC
+                """,
+                (owner,),
+            ).fetchall()
+        return [
+            {
+                **self._summary(row),
+                "payload": json.loads(row["payload_json"]),
+                "review_state": json.loads(row["review_state_json"]),
+            }
+            for row in rows
+        ]
+
