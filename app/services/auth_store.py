@@ -21,6 +21,8 @@ from uuid import uuid4
 _EMAIL_RE = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
 _DEFAULT_ITERATIONS = 600_000
 _DUMMY_SALT = b"football-intel-auth-dummy-salt"
+_SECURITY_EVENT_RETENTION_DAYS = 180
+_SECURITY_EVENT_TYPES = frozenset(["account_registered","login_succeeded","login_failed","login_rate_limited","session_created","session_revoked","signed_out","csrf_validation_failed"])
 
 
 class AccountAlreadyExistsError(ValueError):
@@ -115,6 +117,17 @@ class AuthStore:
 
                 CREATE INDEX IF NOT EXISTS idx_auth_attempts_key_time
                     ON auth_attempts(rate_key_hash, attempted_at);
+
+                CREATE TABLE IF NOT EXISTS auth_security_events (
+                    event_id TEXT PRIMARY KEY,
+                    user_id TEXT REFERENCES auth_users(user_id) ON DELETE CASCADE,
+                    event_type TEXT NOT NULL CHECK (event_type IN ('account_registered', 'login_succeeded', 'login_failed', 'login_rate_limited', 'session_created', 'session_revoked', 'signed_out', 'csrf_validation_failed')),
+                    occurred_at TEXT NOT NULL,
+                    session_id TEXT
+                );
+
+                CREATE INDEX IF NOT EXISTS idx_auth_security_events_user_time
+                    ON auth_security_events(user_id, occurred_at DESC);
                 """
             )
 
@@ -214,6 +227,7 @@ class AuthStore:
             except sqlite3.IntegrityError as exc:
                 raise AccountAlreadyExistsError("an account with this email already exists") from exc
             row = db.execute("SELECT * FROM auth_users WHERE user_id = ?", (user_id,)).fetchone()
+            self._insert_security_event(db, user_id, "account_registered", occurred_at=datetime.fromisoformat(created_at))
         return self._safe_user(row)
 
     def authenticate_password(self, email: str, password: str) -> dict[str, Any] | None:
@@ -263,6 +277,7 @@ class AuthStore:
                     self._token_hash(csrf_token), now.isoformat(), expires.isoformat(),
                 ),
             )
+            self._insert_security_event(db, user_id, "session_created", session_id, now)
         return {
             "session_token": session_token,
             "csrf_token": csrf_token,
@@ -345,6 +360,7 @@ class AuthStore:
         """Revoke one active session only when it belongs to the supplied account."""
         if not isinstance(user_id, str) or not user_id or not isinstance(session_id, str) or not session_id:
             return False
+        now = datetime.now(timezone.utc)
         with self._connection() as db:
             cursor = db.execute(
                 """
@@ -352,24 +368,37 @@ class AuthStore:
                 WHERE user_id = ? AND session_id = ?
                   AND revoked_at IS NULL AND expires_at > ?
                 """,
-                (
-                    datetime.now(timezone.utc).isoformat(),
-                    user_id,
-                    session_id,
-                    datetime.now(timezone.utc).isoformat(),
-                ),
+                (now.isoformat(), user_id, session_id, now.isoformat()),
             )
+            if cursor.rowcount:
+                self._insert_security_event(db, user_id, "session_revoked", session_id, now)
         return cursor.rowcount > 0
 
-    def revoke_session(self, session_token: str | None) -> bool:
+    def revoke_session(
+        self, session_token: str | None, *, event_type: str = "session_revoked"
+    ) -> bool:
         if not isinstance(session_token, str) or not session_token:
             return False
+        if event_type not in _SECURITY_EVENT_TYPES:
+            raise ValueError("unsupported security event type")
+        now = datetime.now(timezone.utc)
         with self._connection() as db:
+            row = db.execute(
+                "SELECT user_id, session_id FROM auth_sessions "
+                "WHERE token_hash = ? AND revoked_at IS NULL",
+                (self._token_hash(session_token),),
+            ).fetchone()
+            if row is None:
+                return False
             cursor = db.execute(
                 "UPDATE auth_sessions SET revoked_at = ? "
                 "WHERE token_hash = ? AND revoked_at IS NULL",
-                (datetime.now(timezone.utc).isoformat(), self._token_hash(session_token)),
+                (now.isoformat(), self._token_hash(session_token)),
             )
+            if cursor.rowcount:
+                self._insert_security_event(
+                    db, row["user_id"], event_type, row["session_id"], now
+                )
         return cursor.rowcount > 0
 
     def revoke_user_sessions(self, user_id: str) -> int:
@@ -380,3 +409,85 @@ class AuthStore:
                 (datetime.now(timezone.utc).isoformat(), user_id),
             )
         return cursor.rowcount
+
+    @staticmethod
+    def _insert_security_event(
+        db: sqlite3.Connection,
+        user_id: str | None,
+        event_type: str,
+        session_id: str | None = None,
+        occurred_at: datetime | None = None,
+    ) -> None:
+        """Insert a bounded-retention event without request identifiers or secrets."""
+        if event_type not in _SECURITY_EVENT_TYPES:
+            raise ValueError("unsupported security event type")
+        current = occurred_at or datetime.now(timezone.utc)
+        cutoff = (current - timedelta(days=_SECURITY_EVENT_RETENTION_DAYS)).isoformat()
+        db.execute("DELETE FROM auth_security_events WHERE occurred_at < ?", (cutoff,))
+        db.execute(
+            """
+            INSERT INTO auth_security_events(event_id, user_id, event_type, occurred_at, session_id)
+            VALUES (?, ?, ?, ?, ?)
+            """,
+            (str(uuid4()), user_id, event_type, current.isoformat(), session_id),
+        )
+
+    def record_security_event(
+        self,
+        user_id: str | None,
+        event_type: str,
+        *,
+        session_id: str | None = None,
+        occurred_at: datetime | None = None,
+    ) -> None:
+        """Record a controlled security event; never pass user-supplied metadata here."""
+        with self._connection() as db:
+            self._insert_security_event(db, user_id, event_type, session_id, occurred_at)
+
+    def user_id_for_email(self, email: str) -> str | None:
+        """Resolve a normalized email to an internal ID for private audit attribution."""
+        try:
+            normalized = self.normalize_email(email)
+        except ValueError:
+            return None
+        with self._connection() as db:
+            row = db.execute(
+                "SELECT user_id FROM auth_users WHERE email_normalized = ?",
+                (normalized,),
+            ).fetchone()
+        return row["user_id"] if row else None
+
+    def list_security_events(
+        self,
+        user_id: str,
+        *,
+        limit: int = 50,
+        now: datetime | None = None,
+    ) -> list[dict[str, Any]]:
+        """Return recent events for one account; no IP, email, token or free-form metadata."""
+        if not isinstance(user_id, str) or not user_id:
+            return []
+        if not 1 <= int(limit) <= 100:
+            raise ValueError("limit must be between 1 and 100")
+        current = now or datetime.now(timezone.utc)
+        cutoff = (current - timedelta(days=_SECURITY_EVENT_RETENTION_DAYS)).isoformat()
+        with self._connection() as db:
+            db.execute("DELETE FROM auth_security_events WHERE occurred_at < ?", (cutoff,))
+            rows = db.execute(
+                """
+                SELECT event_id, event_type, occurred_at
+                FROM auth_security_events
+                WHERE user_id = ? AND occurred_at >= ?
+                ORDER BY occurred_at DESC, event_id DESC
+                LIMIT ?
+                """,
+                (user_id, cutoff, int(limit)),
+            ).fetchall()
+        return [
+            {
+                "event_id": row["event_id"],
+                "event_type": row["event_type"],
+                "occurred_at": row["occurred_at"],
+            }
+            for row in rows
+        ]
