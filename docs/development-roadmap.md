@@ -30,6 +30,12 @@
 ## Next build priorities
 
 ### 1. Verified live data
+- [x] Implement an optional OddsRelay raw-bookmaker adapter with cursor pagination,
+  bookmaker-native market/selection preservation, a free account-scope check and a
+  quote-first single-competition collection command. Actual raw-board calls are
+  token-priced and require an explicit execution flag plus data-use confirmation.
+  The adapter is not live-verified until a key, entitlement, authorised data use and
+  successful feed scan are confirmed.
 - [x] Research authorised global and Nigeria-specific bookmaker-feed routes and record
   access, commercial-use limits, regional coverage and integration blockers in
   [the bookmaker access plan](bookmaker-access-research.md). This research does not

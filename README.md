@@ -24,6 +24,12 @@ to predict the next independent outcome.
   and Event Markets feed integration, pagination metadata, access-tier detection,
   bookmaker-specific market snapshots and a mock end-to-end test. The connector is
   implemented but no live API key or authorised live scan has yet been verified.
+- **OddsRelay raw bookmaker adapter:** optional region-scoped discovery and raw-board
+  ingestion, cursor pagination, per-bookmaker/per-market/per-selection preservation,
+  server-header authentication, free access-scope checks and quote-first single-
+  competition collection. Raw odds calls consume provider tokens and are never made
+  during app startup. No API key, live collection or business-use licence is yet
+  configured or verified; trial access must remain within the supplier's terms.
 - **Market identity:** versioned canonical definitions and explicit provider mappings.
   Unknown markets remain unclassified; there are no production bookmaker mappings loaded.
 - **Settlement rules:** persistent, versioned rule profiles and semantic comparison.
