@@ -19,10 +19,10 @@ if str(PROJECT_ROOT) not in sys.path:
 from app.providers.the_odds_api import TheOddsAPIClient
 
 
-async def inspect_access() -> dict:
-    client = TheOddsAPIClient()
+async def inspect_access(client: TheOddsAPIClient | None = None) -> dict:
+    active_client = client or TheOddsAPIClient()
     try:
-        sports = await client.list_sports(include_inactive=True)
+        sports = await active_client.list_sports(include_inactive=True)
         return {
             "authenticated": True,
             "provider": "the-odds-api-v4",
@@ -31,7 +31,7 @@ async def inspect_access() -> dict:
                 str(item.get("group"))
                 for item in sports if item.get("group")
             }),
-            "quota_metadata": dict(client.last_response_metadata),
+            "quota_metadata": dict(active_client.last_response_metadata),
             "odds_requests_made": False,
             "quota_cost_of_this_check": 0,
             "api_key_printed": False,
@@ -45,7 +45,7 @@ async def inspect_access() -> dict:
             ),
         }
     finally:
-        await client.close()
+        await active_client.close()
 
 
 def main() -> None:
