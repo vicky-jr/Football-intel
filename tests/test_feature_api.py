@@ -424,7 +424,7 @@ def test_integrations_status_reports_only_secret_presence_and_local_scan_history
 
  class FakeStore:
   def scan_history(self, limit=100):
-   assert limit == 100
+   assert limit == 500
    return [{
     "provider": "oddsrelay-raw-ng",
     "status": "complete",
