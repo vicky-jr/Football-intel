@@ -40,8 +40,8 @@ class TheOddsAPIClient:
         if not isinstance(key, str) or not key.strip():
             raise RuntimeError("THE_ODDS_API_KEY is not configured")
         parsed_base = urlsplit(base_url)
-        if parsed_base.scheme not in {"https", "http"} or not parsed_base.netloc:
-            raise ValueError("base_url must be an absolute HTTP(S) URL")
+        if parsed_base.scheme != "https" or parsed_base.hostname != "api.the-odds-api.com":
+            raise ValueError("base_url must use HTTPS on the official api.the-odds-api.com host")
         self.last_response_metadata: dict[str, Any] = {}
         self._client = httpx.AsyncClient(
             base_url=base_url.rstrip("/") + "/",
@@ -261,7 +261,6 @@ class TheOddsAPIProvider:
         )
         self.last_scan_quota = dict(self.client.last_response_metadata)
         events: list[ProviderEvent] = []
-        now = datetime.now(timezone.utc)
         for raw_event in raw_events:
             source_id = raw_event.get("id")
             if not isinstance(source_id, str) or not source_id.strip():
