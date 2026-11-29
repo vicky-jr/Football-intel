@@ -46,8 +46,12 @@
     document.body.classList.toggle("auth-required", !!authConfig.authentication_required);
     document.body.classList.toggle("authenticated", !!signedInUser);
     $("auth-session-bar").hidden = !signedInUser;
+    $("submission-history-section").hidden = !signedInUser;
     if (signedInUser) {
       $("auth-user-label").textContent = "Signed in as " + signedInUser.email;
+    } else {
+      $("history-list").replaceChildren();
+      $("history-detail").hidden = true;
     }
   }
 
@@ -128,6 +132,7 @@
         ? await submitImage(file, mode)
         : await requestJSON("/api/v1/bet-slips/submissions/text", { text, mode });
       state.submission = envelope;
+      await refreshSubmissionHistory();
       const extracted = envelope?.source_evidence?.extracted_text || "";
       if (mode === "ai_predictions") {
         const recon = envelope?.reconstruction || {};
@@ -388,6 +393,135 @@
     }
   }
 
+  async function requestHistory(method, path) {
+    const response = await fetch(path, {
+      method,
+      credentials: "same-origin",
+      headers: authHeaders()
+    });
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      if (response.status === 401) {
+        signedInUser = null;
+        setAuthGate(!!authConfig.authentication_required);
+      }
+      const detail = typeof body.detail === "string" ? body.detail : JSON.stringify(body.detail || body);
+      throw new Error(detail || ("History request failed (" + response.status + ")"));
+    }
+    return body;
+  }
+
+  function renderSubmissionHistory(submissions) {
+    const list = $("history-list");
+    list.replaceChildren();
+    $("history-empty").hidden = submissions.length > 0;
+    $("delete-all-history-button").hidden = submissions.length === 0;
+    submissions.forEach(item => {
+      const card = node("article", "history-card");
+      const title = item.workflow_mode === "ai_predictions"
+        ? "AI prediction intake"
+        : item.workflow_mode === "improve_selections"
+          ? "Selection improvement intake"
+          : "My selections";
+      card.append(node("h3", "", title));
+      card.append(node("p", "subtext",
+        item.source_type.toUpperCase() + " source · " + item.selection_count +
+        " parsed selection(s) · " + new Date(item.created_at).toLocaleString()
+      ));
+      card.append(node("p", "subtext", "Expires " + new Date(item.expires_at).toLocaleString()));
+      const actions = node("div", "history-actions");
+      const view = node("button", "small-button", "View details");
+      view.type = "button";
+      view.addEventListener("click", () => viewSubmission(item.submission_id));
+      const remove = node("button", "remove-button", "Delete");
+      remove.type = "button";
+      remove.addEventListener("click", () => deleteSubmission(item.submission_id));
+      actions.append(view, remove);
+      card.append(actions);
+      list.append(card);
+    });
+  }
+
+  async function refreshSubmissionHistory() {
+    if (!signedInUser) {
+      $("submission-history-section").hidden = true;
+      return;
+    }
+    try {
+      const body = await requestHistory("GET", "/api/v1/bet-slips/submissions/history?limit=30");
+      $("history-retention-note").textContent =
+        "Records expire after " + body.retention_days +
+        " days. Up to " + body.max_saved_per_account +
+        " submissions are kept per account. Original image files are never stored.";
+      renderSubmissionHistory(body.submissions || []);
+    } catch (error) {
+      $("history-retention-note").textContent = error.message || "Could not load saved submissions.";
+      renderSubmissionHistory([]);
+    }
+  }
+
+  async function viewSubmission(submissionId) {
+    const panel = $("history-detail");
+    panel.replaceChildren();
+    panel.hidden = false;
+    panel.append(node("h3", "", "Saved submission"));
+    try {
+      const body = await requestHistory(
+        "GET",
+        "/api/v1/bet-slips/submissions/history/" + encodeURIComponent(submissionId)
+      );
+      const record = body.submission;
+      const payload = record.payload || {};
+      const source = payload.source_evidence || {};
+      panel.append(node("p", "subtext",
+        record.workflow_mode + " · " + record.source_type + " · submitted " +
+        new Date(record.created_at).toLocaleString()
+      ));
+      panel.append(node("h3", "", "Extracted text"));
+      const extracted = node("pre", "history-extracted-text", source.extracted_text || "No text was extracted.");
+      panel.append(extracted);
+      panel.append(node("h3", "", "Saved review state"));
+      const review = node("pre", "history-extracted-text",
+        JSON.stringify(record.review_state || {}, null, 2)
+      );
+      panel.append(review);
+      panel.append(node("p", "subtext", "Source fingerprint: " + (source.sha256 || "unavailable")));
+      const close = node("button", "small-button", "Close details");
+      close.type = "button";
+      close.addEventListener("click", () => { panel.hidden = true; panel.replaceChildren(); });
+      panel.append(close);
+    } catch (error) {
+      panel.append(node("p", "subtext", error.message || "Could not load this submission."));
+    }
+  }
+
+  async function deleteSubmission(submissionId) {
+    if (!window.confirm("Delete this saved submission permanently?")) return;
+    try {
+      await requestHistory(
+        "DELETE",
+        "/api/v1/bet-slips/submissions/history/" + encodeURIComponent(submissionId)
+      );
+      $("history-detail").hidden = true;
+      await refreshSubmissionHistory();
+      setNotice("Saved submission deleted.", "success");
+    } catch (error) {
+      setNotice(error.message || "Could not delete this submission.", "error");
+    }
+  }
+
+  async function deleteAllSubmissions() {
+    if (!window.confirm("Permanently delete all saved submissions in this account?")) return;
+    try {
+      const body = await requestHistory("DELETE", "/api/v1/bet-slips/submissions/history");
+      $("history-detail").hidden = true;
+      await refreshSubmissionHistory();
+      setNotice(body.deleted_count + " saved submission(s) deleted.", "success");
+    } catch (error) {
+      setNotice(error.message || "Could not delete saved submissions.", "error");
+    }
+  }
+
   async function refreshAccount() {
     try {
       const configResponse = await fetch("/api/v1/auth/config", { credentials: "same-origin" });
@@ -402,6 +536,7 @@
         const body = await response.json();
         signedInUser = body.user;
         setAuthGate(false);
+        await refreshSubmissionHistory();
       } else {
         signedInUser = null;
         setAuthGate(true);
@@ -431,6 +566,7 @@
       });
       signedInUser = body.user;
       setAuthGate(false);
+      await refreshSubmissionHistory();
       $("auth-password").value = "";
       setNotice(action === "register" ? "Account created. Your private workspace is ready." : "Signed in successfully.", "success");
     } catch (error) {
@@ -456,6 +592,7 @@
 
   $("intake-button").addEventListener("click", intake);
   $("confirm-button").addEventListener("click", confirmSlip);
+  $("delete-all-history-button").addEventListener("click", deleteAllSubmissions);
   $("slip-image").addEventListener("change", () => {
     $("file-name").textContent = selectedFile()?.name || "No image selected";
   });
