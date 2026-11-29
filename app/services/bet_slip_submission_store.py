@@ -138,13 +138,23 @@ class BetSlipSubmissionStore:
         if isinstance(selection_count, bool) or not isinstance(selection_count, int) or selection_count < 0:
             raise ValueError("selection_count must be a non-negative integer")
 
-        # JSON serialisation also ensures no binary image payload can slip into storage.
-        payload_json = json.dumps(envelope, ensure_ascii=False, separators=(",", ":"), default=str)
         current = now or datetime.now(timezone.utc)
         if current.tzinfo is None or current.utcoffset() is None:
             raise ValueError("now must be timezone-aware")
         current = current.astimezone(timezone.utc)
         expires = current + timedelta(days=self.retention_days)
+
+        # Persist the actual account/retention state in the saved envelope as well.
+        stored_envelope = dict(envelope)
+        stored_source = dict(source)
+        stored_source["server_persistence"] = "account_scoped"
+        stored_source["retention_expires_at"] = expires.isoformat()
+        stored_source["retention_days"] = self.retention_days
+        stored_envelope["source_evidence"] = stored_source
+        # JSON serialisation also ensures no binary image payload can slip into storage.
+        payload_json = json.dumps(
+            stored_envelope, ensure_ascii=False, separators=(",", ":"), default=str
+        )
         with self._connection() as db:
             self._purge_expired(db, owner, current)
             db.execute(
