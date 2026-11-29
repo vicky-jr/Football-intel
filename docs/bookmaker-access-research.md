@@ -73,6 +73,8 @@ Never mark a bookmaker `connected` merely because it is listed in the directory,
 - OddsRelay API docs: https://oddsrelay.io/docs
 - OddsRelay Terms of Service (effective 27 October 2026): https://oddsrelay.io/terms
 - The Odds API bookmaker/region catalogue: https://the-odds-api.com/sports-odds-data/bookmaker-apis.html
+- The Odds API v4 official API guide (quota-free sports catalogue, current odds, market keys and quota headers): https://the-odds-api.com/liveapi/guides/v4/
+- The Odds API official usage plans and free Starter quota: https://the-odds-api.com/
 - The Odds API Terms: https://the-odds-api.com/terms-and-conditions.html
 - Betfair API getting started: https://support.developer.betfair.com/hc/en-us/articles/115003864651-How-do-I-get-started
 - Betfair API licence types: https://support.developer.betfair.com/hc/en-us/articles/360002464152-Which-API-Licence-Do-I-Require
