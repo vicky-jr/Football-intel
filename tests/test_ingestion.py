@@ -293,3 +293,59 @@ def test_retry_does_not_repeat_unclassified_programming_errors():
     with pytest.raises(ValueError, match="invalid provider response"):
         asyncio.run(orchestrator._retry(operation))
     assert calls == 1
+
+
+def test_scan_counts_bookmakers_observed_inside_event_markets_when_no_book_list_exists():
+    class InlineBookProvider(MockProvider):
+        provider_id = "inline-book-provider"
+
+        async def list_books(self):
+            # This source exposes bookmaker identities only inside odds responses.
+            return []
+
+        async def list_events(self, competition_id, date):
+            assert competition_id == "league-1"
+            return [
+                ProviderEvent(
+                    self.provider_id, "event-inline", "football", "league-1",
+                    "A v B", "2026-11-29T14:00:00Z", "scheduled",
+                )
+            ]
+
+        async def get_event_markets(self, event, package):
+            return [
+                ProviderMarket(
+                    provider=self.provider_id,
+                    source_event_id=event.source_event_id,
+                    source_market_id="h2h",
+                    name="h2h",
+                    period=None,
+                    line=None,
+                    status=None,
+                    selections=[ProviderSelection("home", "A", 1.9)],
+                    source_book_id="pinnacle",
+                    source_book_name="Pinnacle",
+                ),
+                ProviderMarket(
+                    provider=self.provider_id,
+                    source_event_id=event.source_event_id,
+                    source_market_id="h2h",
+                    name="h2h",
+                    period=None,
+                    line=None,
+                    status=None,
+                    selections=[ProviderSelection("home", "A", 1.95)],
+                    source_book_id="betfair_ex_eu",
+                    source_book_name="Betfair Exchange",
+                ),
+            ]
+
+    provider = InlineBookProvider()
+    orchestrator, _ = make_orchestrator(provider)
+    report = asyncio.run(
+        orchestrator.scan("inline-book-provider", "2026-11-29", package="standard")
+    )
+
+    assert report.complete
+    assert report.books_discovered == 2
+    assert report.markets_received == 2

@@ -475,6 +475,10 @@ def test_integrations_status_reports_only_secret_presence_and_local_scan_history
  sportradar = by_id["sportradar-prematch"]
  assert sportradar["credential_configured"] is False
  assert sportradar["status"] == "not_configured"
+ odds_api = by_id["the-odds-api-v4"]
+ assert odds_api["credential_configured"] is False
+ assert odds_api["region"] == "international_regions_only"
+ assert odds_api["status"] == "not_configured"
  assert "must-never-be-returned" not in response.text
 
 
@@ -491,11 +495,16 @@ def test_integrations_status_does_not_equate_a_key_with_live_access(monkeypatch)
  monkeypatch.setattr(main_module, "market_store", EmptyStore())
  monkeypatch.setenv("ODDSRELAY_API_KEY", "configured-but-not-connected")
  monkeypatch.setenv("SPORTRADAR_ODDS_API_KEY", "configured-but-not-connected-too")
+ monkeypatch.setenv("THE_ODDS_API_KEY", "third-key-must-not-leak")
 
  body = client.get("/api/v1/integrations/status").json()
  by_id = {item["provider_id"]: item for item in body["integrations"]}
  assert by_id["oddsrelay-raw-ng"]["status"] == "key_configured_not_verified"
  assert by_id["sportradar-prematch"]["status"] == "key_configured_not_verified"
+ assert by_id["the-odds-api-v4"]["status"] == "key_configured_not_verified"
+ assert by_id["the-odds-api-v4"]["credential_configured"] is True
+ assert by_id["the-odds-api-v4"]["complete_market_coverage"] == "not_established"
  assert by_id["oddsrelay-raw-ng"]["provider_entitlement"] == "not_verified_by_this_endpoint"
  assert all(item["complete_market_coverage"] == "not_established" for item in body["integrations"])
  assert "configured-but-not-connected" not in str(body)
+ assert "third-key-must-not-leak" not in str(body)

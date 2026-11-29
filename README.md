@@ -30,6 +30,13 @@ to predict the next independent outcome.
   competition collection. Raw odds calls consume provider tokens and are never made
   during app startup. No API key, live collection or business-use licence is yet
   configured or verified; trial access must remain within the supplier's terms.
+- **The Odds API v4 adapter:** optional global/international current-odds source
+  using a quota-free sports catalogue and explicit featured-market scans. Bookmaker
+  IDs are learned from event-level odds responses; current regional and market scope
+  is retained in each source snapshot. The public free Starter plan lists 500 credits
+  per month; each odds query is budgeted at markets × regions, and collection requires
+  an explicit CLI confirmation and a per-run credit ceiling. Nigeria is not a listed
+  region; historical odds are paid-only. No API key or live collection is configured.
 - **Market identity:** versioned canonical definitions and explicit provider mappings.
   Unknown markets remain unclassified; there are no production bookmaker mappings loaded.
 - **Settlement rules:** persistent, versioned rule profiles and semantic comparison.
@@ -248,6 +255,52 @@ The script stores raw Books/Sports/Competition discovery inventory, event record
 bookmaker-specific market snapshots in local SQLite. The sport and competition filters
 are optional; use IDs returned by the discovery feed rather than guessing them.
 
+## The Odds API v4 — international free-tier route
+
+This is a supplementary current-odds source, not a Nigeria feed. The API's sports
+catalogue is quota-free. The free Starter plan currently advertises 500 credits/month;
+a current odds request is budgeted at one credit per requested market per bookmaker
+region. Football Intel defaults to one region (`eu`) and one featured market (`h2h`),
+so an explicit single-sport collection is estimated at one credit. More regions or
+markets increase that estimate. Historical odds are not included in the free plan.
+
+Configure the server-side key (never commit it, put it in browser code or send it in
+chat), then inspect the free catalogue and quota headers:
+
+```bash
+export THE_ODDS_API_KEY="your-server-side-key"
+python scripts/check_the_odds_api_access.py
+```
+
+The check calls only the free sports catalogue. To inspect a collection estimate
+without requesting odds:
+
+```bash
+python scripts/collect_the_odds_api.py --sport-key soccer_epl --regions eu --markets h2h
+```
+
+That command is a free catalogue lookup and prints a one-request estimate. Actual
+current odds collection requires both explicit flags and a hard credit ceiling:
+
+```bash
+python scripts/collect_the_odds_api.py \
+  --sport-key soccer_epl \
+  --regions eu \
+  --markets h2h \
+  --max-estimated-credits 1 \
+  --execute-odds-scan \
+  --confirm-quota-use
+```
+
+Only use sport keys returned by the free catalogue. The collector refuses past dates,
+unknown remaining quota, estimates over the specified cap and execution without the
+confirmation flag. It makes one sport/date/region/featured-market request and does not
+poll automatically. Bookmaker identities are recorded only when actually observed in
+returned odds. Nigeria is not a supported region in the current public region list;
+an EU 1xBet observation does not prove Nigerian 1xBet access. The bulk endpoint fetches
+only selected featured markets and is not a complete inventory of all bookmaker
+specials, alternate lines, periods or player props.
+
 ## API groups
 
 - `/api/v1/coverage`, `/api/v1/scans`: ingestion coverage and scan history.
@@ -287,14 +340,16 @@ are optional; use IDs returned by the discovery feed rather than guessing them.
 
 ## Important production limitations
 
-No bookmaker feed or live result provider is currently verified. The Sportradar Prematch adapter and the optional OddsRelay Nigeria raw-odds adapter have been implemented and tested using mocked API
-responses, but neither has completed a live authenticated scan. Account entitlements,
+No bookmaker feed or live result provider is currently verified. The Sportradar Prematch adapter, OddsRelay Nigeria raw-odds adapter and The Odds API v4 international adapter have been implemented and tested using mocked API
+responses, but none has completed a live authenticated scan. Account entitlements,
 regional bookmaker coverage, terms, storage rights and redistribution rights must be
-confirmed before either is described as a live integrated source. The browser Data
+confirmed before any is described as a live integrated source. The browser Data
 connections panel reports only server-side key presence and local scan history; it
-does not perform provider probes. The current Sportradar adapter handles competition-
-based and stage-based pre-match schedules. Live Odds, player-props and futures
-packages are not yet implemented.
+does not perform provider probes. The Odds API v4 adapter covers only selected
+featured markets/regions per request (not every bookmaker market) and the free plan
+does not provide historical odds. Nigeria is not among its listed regions. The current
+Sportradar adapter handles competition-based and stage-based pre-match schedules.
+Live Odds, player-props and futures packages are not yet implemented.
 
 The API is an engineering MVP and is not production-secure for public multi-user use.
 Before deployment it needs authentication, role-based access control, tenant isolation,
