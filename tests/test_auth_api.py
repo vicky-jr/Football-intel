@@ -251,7 +251,7 @@ def test_account_data_export_is_scoped_complete_and_excludes_auth_secrets():
     assert owner_session["csrf_token"] not in serialised
     assert "password_hash" not in str(body["account"]) + str(body["data"])
     assert body["not_included"]["ai_review_packets_and_results"].startswith("not persisted")
-    assert owner_records["submission"]["submission_id"] == "owner-submission"
+    assert owner_records["submission"]["submission_id"] == submissions[0]["submission_id"]
 
 
 def test_account_deletion_requires_reauthentication_and_removes_only_owner_data():
