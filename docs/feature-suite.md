@@ -172,8 +172,14 @@ individual records or all of their history. Review drafts, fixture search result
 selected slip legs can be restored; historical leg confirmations are reset on resume and
 must be made again. Original uploaded image bytes are never accepted by the store.
 
-Remaining: manual correction/replacement controls, retention-policy UX for administrators
-and production database migration/backup controls.
+Manual correction: users can edit extracted event, market, selection, odds and period
+fields, or structure an unresolved line from explicit user-entered details. Editing clears
+the previous candidate results so the corrected event must be searched again. The original
+source submission remains unchanged; manual corrections are labelled and are not treated
+as verified bookmaker data.
+
+Remaining: correction audit/version history, retention-policy UX for administrators and
+production database migration/backup controls.
 The saved history is not evidence that any fixture, market, price or selection has been
 verified, and does not trigger predictions or bet placement.
 
