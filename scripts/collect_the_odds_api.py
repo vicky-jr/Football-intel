@@ -44,6 +44,7 @@ async def run(
     execute_odds_scan: bool = False,
     confirm_quota_use: bool = False,
     max_estimated_credits: int = 1,
+    provider: TheOddsAPIProvider | None = None,
 ) -> dict[str, Any]:
     if execute_odds_scan and not confirm_quota_use:
         raise ValueError(
@@ -62,11 +63,11 @@ async def run(
     if max_estimated_credits < 1:
         raise ValueError("max_estimated_credits must be at least 1")
 
-    provider = TheOddsAPIProvider(regions=regions, markets=markets)
+    active_provider = provider or TheOddsAPIProvider(regions=regions, markets=markets)
     try:
         # This call is documented as zero-quota and gives us both the sport
         # catalogue and the current x-requests-remaining header.
-        sports = await provider.list_sports()
+        sports = await active_provider.list_sports()
         sport = next(
             (item for item in sports if item.get("id") == sport_key),
             None,
@@ -76,15 +77,15 @@ async def run(
                 f"sport key {sport_key!r} was not present in the current provider catalogue"
             )
 
-        estimated = provider.estimated_credits_per_sport_scan
-        quota_before = dict(provider.client.last_response_metadata)
+        estimated = active_provider.estimated_credits_per_sport_scan
+        quota_before = dict(active_provider.client.last_response_metadata)
         preview: dict[str, Any] = {
-            "provider": provider.provider_id,
+            "provider": active_provider.provider_id,
             "sport_key": sport_key,
             "sport_title": sport.get("name"),
             "scan_date_utc": scan_date,
-            "regions": list(provider.regions),
-            "featured_markets": list(provider.markets),
+            "regions": list(active_provider.regions),
+            "featured_markets": list(active_provider.markets),
             "estimated_credits": estimated,
             "quota_before": quota_before,
             "free_sports_catalogue_request": True,
@@ -128,7 +129,7 @@ async def run(
         )
         store = SQLiteMarketStore(database_path)
         orchestrator = IngestionOrchestrator(
-            ProviderRegistry([provider]),
+            ProviderRegistry([active_provider]),
             MarketInventory(),
             store=store,
             max_concurrency=2,
@@ -151,7 +152,7 @@ async def run(
         preview.update({
             "odds_request_executed": True,
             "quota_after": quota_after,
-            "observed_bookmakers": list(provider.observed_books.values()),
+            "observed_bookmakers": list(active_provider.observed_books.values()),
             "scan_report": {
                 **asdict(report),
                 "started_at": report.started_at.isoformat(),
@@ -164,7 +165,7 @@ async def run(
         })
         return preview
     finally:
-        await provider.close()
+        await active_provider.close()
 
 
 def main() -> None:
