@@ -73,3 +73,39 @@ def test_authentication_attempt_limiter_uses_opaque_keys(tmp_path):
     with sqlite3.connect(store.database_path) as db:
         saved = db.execute("SELECT rate_key_hash FROM auth_attempts").fetchall()
     assert saved == []
+
+
+
+def test_active_session_listing_is_scoped_and_never_exposes_token_material(tmp_path):
+    store = AuthStore(tmp_path / "auth.sqlite3", password_iterations=100_000)
+    user = store.register_user("person@example.com", PASSWORD)
+    first = store.create_session(user["user_id"])
+    second = store.create_session(user["user_id"])
+    sessions = store.list_active_sessions(
+        user["user_id"],
+        current_session_id=second["session_token"],  # a raw token must not be treated as a session ID
+    )
+    assert len(sessions) == 2
+    assert all(set(item) == {"session_id", "created_at", "expires_at", "is_current"} for item in sessions)
+    assert not any(first["session_token"] in str(item) or second["session_token"] in str(item) for item in sessions)
+    current = store.session_for_token(second["session_token"])
+    sessions = store.list_active_sessions(
+        user["user_id"],
+        current_session_id=current["session_id"],
+    )
+    assert sum(item["is_current"] for item in sessions) == 1
+    other_session = next(item for item in sessions if not item["is_current"])
+    assert store.revoke_session_by_id(user["user_id"], other_session["session_id"]) is True
+    assert store.session_for_token(first["session_token"]) is None
+    assert store.session_for_token(second["session_token"]) is not None
+    assert store.revoke_session_by_id(user["user_id"], other_session["session_id"]) is False
+
+
+def test_session_revocation_requires_matching_account_owner(tmp_path):
+    store = AuthStore(tmp_path / "auth.sqlite3", password_iterations=100_000)
+    owner = store.register_user("owner@example.com", PASSWORD)
+    another_user = store.register_user("another@example.com", PASSWORD)
+    target = store.create_session(another_user["user_id"])
+    target_id = store.session_for_token(target["session_token"])["session_id"]
+    assert store.revoke_session_by_id(owner["user_id"], target_id) is False
+    assert store.session_for_token(target["session_token"]) is not None
