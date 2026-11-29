@@ -1457,7 +1457,7 @@
       document.body.append(anchor);
       anchor.click();
       anchor.remove();
-      URL.revokeObjectURL(url);
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
       status.textContent = "Your account export was prepared and downloaded. The export was not retained on the server.";
     } catch (error) {
       status.textContent = error.message || "Could not prepare the account export.";
