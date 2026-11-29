@@ -110,12 +110,19 @@ def login_account(payload: dict[str, Any], request: Request, response: Response)
     account_rate_key = _rate_key(request, normalized, "login-account")
     address_rate_key = _rate_key(request, "all-accounts", "login-address")
     if auth_store.is_rate_limited(account_rate_key) or auth_store.is_rate_limited(address_rate_key):
+        auth_store.record_security_event(
+            auth_store.user_id_for_email(normalized), "login_rate_limited"
+        )
         raise HTTPException(status_code=429, detail="too_many_login_attempts")
     user = auth_store.authenticate_password(email, password)
     if user is None:
         auth_store.record_failed_attempt(account_rate_key)
         auth_store.record_failed_attempt(address_rate_key)
+        auth_store.record_security_event(
+            auth_store.user_id_for_email(normalized), "login_failed"
+        )
         raise HTTPException(status_code=401, detail="invalid_email_or_password")
+    auth_store.record_security_event(user["user_id"], "login_succeeded")
     auth_store.clear_attempts(account_rate_key)
     auth_store.clear_attempts(address_rate_key)
     session = auth_store.create_session(user["user_id"])
@@ -162,9 +169,26 @@ def revoke_other_session(session_id: str, request: Request):
     return {"status": "session_revoked", "session_id": session_id}
 
 
+@router.get("/security-events")
+def account_security_events(request: Request, limit: int = 50):
+    """Return recent security events belonging only to the signed-in account."""
+    user = getattr(request.state, "user", None)
+    if not user:
+        raise HTTPException(status_code=401, detail="authentication_required")
+    if not 1 <= limit <= 100:
+        raise HTTPException(status_code=422, detail="limit_must_be_between_1_and_100")
+    events = auth_store.list_security_events(user["user_id"], limit=limit)
+    return {
+        "events": events,
+        "count": len(events),
+        "retention_days": 180,
+        "note": "Only account security events are shown; anonymous failed sign-ins cannot be attributed to an account.",
+    }
+
+
 @router.post("/logout")
 def logout_account(request: Request, response: Response):
     token = request.cookies.get(SESSION_COOKIE_NAME)
-    auth_store.revoke_session(token)
+    auth_store.revoke_session(token, event_type="signed_out")
     _clear_session_cookies(response)
     return {"status": "signed_out"}
