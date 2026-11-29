@@ -1097,6 +1097,12 @@
     } else {
       detail.append(node("p", "", "A server-side API key is present. The app has not exposed or tested the key."));
     }
+    if (integration.local_scan_health?.health_status) {
+      detail.append(node("p", "", "Recorded scan health: " +
+        integration.local_scan_health.health_status.replaceAll("_", " ") +
+        " · based on local scan history, not a live provider probe"
+      ));
+    }
     if (scan) {
       detail.append(node("p", "", "Last local scan: " +
         (scan.completed_at ? formatSessionDate(scan.completed_at) : "not completed") +
