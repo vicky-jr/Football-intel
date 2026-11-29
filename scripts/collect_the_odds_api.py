@@ -78,14 +78,14 @@ async def run(
             )
 
         estimated = active_provider.estimated_credits_per_sport_scan
-        quota_before = dict(active_provider.client.last_response_metadata)
+        quota_before = dict(active_active_provider.client.last_response_metadata)
         preview: dict[str, Any] = {
-            "provider": active_provider.provider_id,
+            "provider": active_active_provider.provider_id,
             "sport_key": sport_key,
             "sport_title": sport.get("name"),
             "scan_date_utc": scan_date,
-            "regions": list(active_provider.regions),
-            "featured_markets": list(active_provider.markets),
+            "regions": list(active_active_provider.regions),
+            "featured_markets": list(active_active_provider.markets),
             "estimated_credits": estimated,
             "quota_before": quota_before,
             "free_sports_catalogue_request": True,
@@ -137,18 +137,18 @@ async def run(
             retry_delay_seconds=1.0,
         )
         report = await orchestrator.scan(
-            provider.provider_id,
+            active_provider.provider_id,
             scan_date,
             package=(
                 "featured:"
-                + ",".join(provider.markets)
+                + ",".join(active_provider.markets)
                 + ";regions:"
-                + ",".join(provider.regions)
+                + ",".join(active_provider.regions)
             ),
             sport_ids={sport_key},
             competition_ids={sport_key},
         )
-        quota_after = dict(provider.client.last_response_metadata)
+        quota_after = dict(active_provider.client.last_response_metadata)
         preview.update({
             "odds_request_executed": True,
             "quota_after": quota_after,
