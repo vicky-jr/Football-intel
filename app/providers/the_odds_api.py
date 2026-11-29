@@ -161,7 +161,6 @@ class TheOddsAPIProvider:
         api_key: str | None = None,
         regions: str | tuple[str, ...] | list[str] = DEFAULT_REGIONS,
         markets: str | tuple[str, ...] | list[str] = DEFAULT_MARKETS,
-        page_size: int = 100,
     ) -> None:
         self.regions = _normalise_csv(regions, label="bookmaker regions")
         self.markets = _normalise_csv(markets, label="featured markets")
@@ -175,9 +174,6 @@ class TheOddsAPIProvider:
             raise ValueError(
                 "unsupported featured market(s): " + ", ".join(sorted(unsupported_markets))
             )
-        if not 1 <= page_size <= 100:
-            raise ValueError("page_size must be between 1 and 100")
-        self.page_size = page_size
         self.client = client or TheOddsAPIClient(api_key=api_key)
         self._sports_cache: list[dict[str, Any]] | None = None
         self._sports_by_key: dict[str, dict[str, Any]] = {}
