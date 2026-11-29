@@ -176,3 +176,16 @@ body.auth-required:not(.authenticated) .slip-panel { opacity: .28; pointer-event
   .history-actions { justify-content: flex-end; }
   .history-toolbar { align-items: stretch; flex-direction: column; }
 }
+
+
+/* Manual selection correction */
+.draft-actions, .correction-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.correction-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 12px; padding: 12px; border: 1px solid #36515d; border-radius: 10px; background: #101d2b; }
+.correction-field { display: grid; gap: 5px; color: var(--muted); font-size: 10px; }
+.correction-field input { width: 100%; min-width: 0; border: 1px solid var(--line); border-radius: 7px; background: #091321; color: var(--text); padding: 9px; font: inherit; font-size: 11px; }
+.correction-field input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+.correction-actions { grid-column: 1 / -1; justify-content: flex-end; }
+@media (max-width: 560px) {
+  .correction-form { grid-template-columns: 1fr; }
+  .correction-actions { grid-column: auto; }
+}
