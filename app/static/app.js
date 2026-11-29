@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const state = { drafts: [], unresolved: [], slip: [], submission: null, busy: false };
+  const state = { drafts: [], unresolved: [], slip: [], submission: null, busy: false, canonicalLegs: null, bookmakers: [], portabilityResult: null };
   let reviewSaveQueue = Promise.resolve();
   const $ = (id) => document.getElementById(id);
   const notice = $("notice");
@@ -125,6 +125,7 @@
     state.drafts = [];
     state.unresolved = [];
     state.slip = [];
+    clearPortability();
     state.submission = null;
     resolutionResult.hidden = true;
     renderDrafts();
@@ -289,6 +290,7 @@
           draft.odds_decimal = corrected.odds;
           draft.period_description = corrected.period;
           draft.manual_correction = true;
+          clearPortability();
           draft.status = "user_corrected_pending_research";
           draft.editing = false;
           draft.searching = false;
@@ -349,6 +351,7 @@
             selection_key: null,
             manual_correction: true
           };
+          clearPortability();
           state.drafts.push(manualDraft);
           state.drafts.sort((a, b) => (a.source_line_number || 0) - (b.source_line_number || 0));
           state.slip.forEach(leg => {
@@ -465,6 +468,7 @@
         setNotice("This selection cannot be added: " + (preview.status || "review blocked") + ". Refresh the provider data or choose another market.", "error");
         return;
       }
+      clearPortability();
       state.slip.push({
         identity,
         draft_id: state.drafts[draftIndex]?.draft_id || null,
@@ -508,6 +512,7 @@
       checkbox.checked = leg.user_confirmed;
       checkbox.addEventListener("change", () => {
         leg.user_confirmed = checkbox.checked;
+        clearPortability();
         $("confirm-button").disabled = state.slip.length === 0 || !state.slip.every(item => item.user_confirmed);
         persistReviewProgress();
       });
@@ -517,6 +522,7 @@
       remove.type = "button";
       remove.addEventListener("click", () => {
         state.slip.splice(index, 1);
+        clearPortability();
         renderSlip();
         persistReviewProgress();
       });
@@ -551,9 +557,12 @@
       const pre = node("pre");
       pre.textContent = JSON.stringify(result, null, 2);
       resolutionResult.append(pre);
-      if (result.status === "ready_for_destination_offer_check") {
-        setNotice("All legs resolved through verified mappings. The canonical slip is ready for destination-offer checks; no booking code has been generated.", "success");
+      if (result.status === "ready_for_destination_offer_check" && Array.isArray(result.canonical_legs)) {
+        state.canonicalLegs = result.canonical_legs;
+        setNotice("All legs resolved through verified mappings. Choose the original and destination bookmakers to compare verified stored offers.", "success");
+        await preparePortabilityReview();
       } else {
+        clearPortability();
         setNotice("The complete slip is not ready. Review the blocked leg or mapping result below; partial canonical slips are not returned.", "error");
       }
     } catch (error) {
@@ -561,6 +570,227 @@
     } finally {
       setBusy(false);
       renderSlip();
+    }
+  }
+
+
+  function clearPortability() {
+    state.canonicalLegs = null;
+    state.portabilityResult = null;
+    const section = $("portability-section");
+    if (section) section.hidden = true;
+    const results = $("portability-result");
+    if (results) results.replaceChildren();
+    const status = $("portability-status");
+    if (status) {
+      status.textContent = "";
+      status.className = "portability-status";
+    }
+    updatePortabilityButton();
+  }
+
+  function setPortabilityStatus(message, kind = "") {
+    const status = $("portability-status");
+    status.textContent = message || "";
+    status.className = "portability-status" + (kind ? " " + kind : "");
+  }
+
+  function normaliseBookmakerName(value) {
+    return String(value || "").toLocaleLowerCase().replace(/[^a-z0-9]+/g, "");
+  }
+
+  function updatePortabilityButton() {
+    const button = $("portability-check-button");
+    if (!button) return;
+    const source = $("portability-source-bookmaker")?.value || "";
+    const destination = $("portability-destination-bookmaker")?.value || "";
+    button.disabled = !Array.isArray(state.canonicalLegs) ||
+      state.canonicalLegs.length === 0 ||
+      !source || !destination || source === destination || !!state.portabilityBusy;
+  }
+
+  function populateBookmakerSelect(select, profiles, placeholder) {
+    select.replaceChildren();
+    const first = node("option", "", placeholder);
+    first.value = "";
+    select.append(first);
+    profiles.forEach(profile => {
+      const option = node("option", "", profile.display_name + " · " + (profile.verification_status || "unverified"));
+      option.value = profile.operator_id;
+      select.append(option);
+    });
+  }
+
+  async function loadBookmakerOptions() {
+    const response = await fetch("/api/v1/bookmakers", {
+      method: "GET",
+      credentials: "same-origin",
+      headers: authHeaders()
+    });
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const detail = typeof body.detail === "string" ? body.detail : JSON.stringify(body.detail || body);
+      throw new Error(detail || ("Bookmaker directory request failed (" + response.status + ")"));
+    }
+    state.bookmakers = Array.isArray(body.bookmakers) ? body.bookmakers : [];
+    const sourceSelect = $("portability-source-bookmaker");
+    const destinationSelect = $("portability-destination-bookmaker");
+    populateBookmakerSelect(sourceSelect, state.bookmakers, "Choose the original bookmaker");
+    populateBookmakerSelect(destinationSelect, state.bookmakers, "Choose a destination bookmaker");
+
+    const observedNames = [...new Set(state.slip.map(leg => normaliseBookmakerName(leg.bookmaker_name)).filter(Boolean))];
+    if (observedNames.length === 1) {
+      const matching = state.bookmakers.filter(profile => {
+        const names = [profile.display_name, ...(profile.aliases || [])].map(normaliseBookmakerName);
+        return names.includes(observedNames[0]);
+      });
+      if (matching.length === 1) sourceSelect.value = matching[0].operator_id;
+    }
+    updatePortabilityButton();
+    return state.bookmakers;
+  }
+
+  async function preparePortabilityReview() {
+    const section = $("portability-section");
+    section.hidden = false;
+    $("portability-result").replaceChildren();
+    setPortabilityStatus("Load the bookmaker directory, then choose the original and destination operators.");
+    try {
+      const profiles = await loadBookmakerOptions();
+      if (!profiles.length) {
+        setPortabilityStatus("The bookmaker directory has no entries yet. Add reviewed operators before comparing offers.", "error");
+      } else {
+        setPortabilityStatus(
+          "Directory loaded. Destination matches still require verified identity links, verified mappings and comparable settlement rules."
+        );
+      }
+    } catch (error) {
+      setPortabilityStatus(error.message || "Could not load the bookmaker directory.", "error");
+    }
+  }
+
+  function humaniseStatus(value) {
+    return String(value || "unknown").replace(/_/g, " ");
+  }
+
+  function renderPortabilityResult(result) {
+    const container = $("portability-result");
+    container.replaceChildren();
+
+    const summary = node("div", "portability-summary");
+    summary.append(node("h3", "", "Destination offer review · " + humaniseStatus(result.status)));
+    summary.append(node("p", "", result.mapped_leg_count + " of " + result.source_leg_count +
+      " leg(s) mapped · " + (result.unmapped_or_blocked_leg_count || 0) + " unavailable or requiring review."));
+    if (result.destination_combined_decimal_odds !== null && result.destination_combined_decimal_odds !== undefined) {
+      summary.append(node("p", "", "Combined destination odds (stored observation): " +
+        Number(result.destination_combined_decimal_odds).toFixed(3)));
+    }
+    if (result.potential_return !== null && result.potential_return !== undefined) {
+      summary.append(node("p", "", "Illustrative potential return on the entered stake: " +
+        Number(result.potential_return).toFixed(2) + ". This is not an accepted bookmaker quote."));
+    }
+    if (result.stored_observation_counts) {
+      const counts = result.stored_observation_counts;
+      summary.append(node("p", "", "Stored observations considered: " +
+        (counts.snapshots_considered ?? 0) + " snapshots; " +
+        (counts.offers_built ?? 0) + " verified destination offer(s)."));
+    }
+    summary.append(node("p", "", result.verification_note ||
+      "Only stored observations that pass the backend verification rules are included."));
+    summary.append(node("p", "", "No booking code is generated and no bet is placed."));
+    container.append(summary);
+
+    (result.legs || []).forEach((leg, index) => {
+      const card = node("article", "portability-leg");
+      const source = leg.source_leg || {};
+      const slipLeg = state.slip[index] || {};
+      card.append(node("h4", "", "Leg " + (leg.leg_number || index + 1) + " · " + humaniseStatus(leg.status)));
+      card.append(node("p", "", [slipLeg.event_name, slipLeg.market_name, slipLeg.selection_name].filter(Boolean).join(" · ") ||
+        [source.canonical_event_id, source.canonical_market_id, source.selection_key].filter(Boolean).join(" · ")));
+      const offer = leg.destination_offer;
+      if (offer) {
+        card.append(node("p", "", "Destination market ID: " + (offer.destination_market_id || "unavailable")));
+        card.append(node("p", "", "Destination selection ID: " + (offer.destination_selection_id || "unavailable")));
+        card.append(node("p", "", "Observed decimal price: " +
+          (offer.odds_decimal !== null && offer.odds_decimal !== undefined ? offer.odds_decimal : "unavailable")));
+        card.append(node("p", "", "Snapshot captured: " + (offer.captured_at || "timestamp unavailable")));
+        if (offer.verification) {
+          const badges = node("div", "portability-verification");
+          Object.entries(offer.verification).forEach(([key, value]) => {
+            badges.append(node("span", "meta-chip", humaniseStatus(key) + ": " + humaniseStatus(value)));
+          });
+          card.append(badges);
+        }
+        if (offer.evidence?.settlement_comparison?.reason) {
+          card.append(node("p", "subtext", "Settlement review: " + humaniseStatus(offer.evidence.settlement_comparison.reason)));
+        }
+      } else {
+        card.append(node("p", "", "No exact verified destination event, market and selection offer was found in the stored observations."));
+      }
+      if (Array.isArray(leg.blockers) && leg.blockers.length) {
+        const blockers = node("ul", "portability-blockers");
+        leg.blockers.forEach(blocker => blockers.append(node("li", "", humaniseStatus(blocker))));
+        card.append(blockers);
+      }
+      container.append(card);
+    });
+  }
+
+  async function checkDestinationOffers() {
+    if (!Array.isArray(state.canonicalLegs) || !state.canonicalLegs.length) {
+      setPortabilityStatus("Confirm the complete source slip first.", "error");
+      return;
+    }
+    const sourceBookmaker = $("portability-source-bookmaker").value;
+    const destinationBookmaker = $("portability-destination-bookmaker").value;
+    if (!sourceBookmaker || !destinationBookmaker) {
+      setPortabilityStatus("Choose both the original and destination bookmakers.", "error");
+      return;
+    }
+    if (sourceBookmaker === destinationBookmaker) {
+      setPortabilityStatus("Choose a different destination bookmaker.", "error");
+      return;
+    }
+
+    const stakeText = $("portability-stake").value.trim();
+    let stake;
+    if (stakeText) {
+      stake = Number(stakeText);
+      if (!Number.isFinite(stake) || stake <= 0) {
+        setPortabilityStatus("Enter a positive stake or leave the field blank.", "error");
+        return;
+      }
+    }
+
+    const button = $("portability-check-button");
+    state.portabilityBusy = true;
+    updatePortabilityButton();
+    button.textContent = "Checking stored offers…";
+    setPortabilityStatus("Searching verified destination observations and checking settlement comparability.");
+    try {
+      const payload = {
+        source_bookmaker_id: sourceBookmaker,
+        destination_bookmaker_id: destinationBookmaker,
+        source_legs: state.canonicalLegs,
+        max_age_seconds: 900,
+        snapshot_limit: 5000
+      };
+      if (stake !== undefined) payload.stake = stake;
+      const result = await requestJSON("/api/v1/bet-slips/portability-check-stored", payload);
+      state.portabilityResult = result;
+      renderPortabilityResult(result);
+      if (result.status === "mapped_pending_booking") {
+        setPortabilityStatus("Every leg has a verified stored destination match. Recheck the bookmaker directly before acting; no booking code is available.", "success");
+      } else {
+        setPortabilityStatus("Review completed. " + humaniseStatus(result.status) +
+          " · " + (result.mapped_leg_count || 0) + " mapped leg(s). Check each blocker below.", "error");
+      }
+    } catch (error) {
+      setPortabilityStatus(error.message || "The destination-offer check failed.", "error");
+    } finally {
+      state.portabilityBusy = false;
+      button.textContent = "Check destination offers";
+      updatePortabilityButton();
     }
   }
 
@@ -666,6 +896,7 @@
         "/api/v1/bet-slips/submissions/history/" + encodeURIComponent(submissionId)
       );
       const record = body.submission;
+      clearPortability();
       const payload = record.payload || {};
       const source = payload.source_evidence || {};
       const saved = record.review_state || {};
@@ -858,6 +1089,9 @@
   $("intake-button").addEventListener("click", intake);
   $("confirm-button").addEventListener("click", confirmSlip);
   $("delete-all-history-button").addEventListener("click", deleteAllSubmissions);
+  $("portability-check-button").addEventListener("click", checkDestinationOffers);
+  $("portability-source-bookmaker").addEventListener("change", updatePortabilityButton);
+  $("portability-destination-bookmaker").addEventListener("change", updatePortabilityButton);
   $("slip-image").addEventListener("change", () => {
     $("file-name").textContent = selectedFile()?.name || "No image selected";
   });
