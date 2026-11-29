@@ -55,20 +55,28 @@ async def run(
     region: str = "ng",
     execute_paid_scan: bool = False,
     confirm_authorised_use: bool = False,
+    cursor: str | None = None,
 ) -> dict[str, Any]:
     if execute_paid_scan and not confirm_authorised_use:
         raise ValueError(
             "paid scan requires --confirm-authorised-use after verifying supplier terms"
         )
 
-    provider = OddsRelayRawProvider(region=region)
+    # Quote and execute exactly one page per run. The next cursor is returned
+    # for a separately quoted, separately confirmed continuation because every
+    # raw page consumes its own token share and cursors expire after five minutes.
+    provider = OddsRelayRawProvider(
+        region=region, max_pages=1, page_cursor=cursor
+    )
     try:
-        quote = await provider.quote_raw(competition_key, scan_date)
+        quote = await provider.quote_raw(competition_key, scan_date, cursor=cursor)
         result: dict[str, Any] = {
             "provider": provider.provider_id,
             "region": region,
             "competition_key": competition_key,
             "scan_date_utc": scan_date,
+            "page_cursor_supplied": bool(cursor),
+            "quoted_page_limit": provider.page_size,
             "quote": {
                 key: quote.get(key)
                 for key in ("cost", "remaining", "rate_card")
@@ -104,8 +112,15 @@ async def run(
             package="raw",
             competition_ids={competition_key},
         )
+        if not provider.last_raw_pagination_complete:
+            report.coverage_warnings.append(
+                "Only one quoted raw-board page was collected. Resume promptly with "
+                "the returned cursor; OddsRelay cursors expire after 300 seconds."
+            )
         result.update({
             "paid_scan_executed": True,
+            "pagination_complete": provider.last_raw_pagination_complete,
+            "resume_cursor": provider.last_raw_next_cursor,
             "scan_report": {
                 **asdict(report),
                 "started_at": report.started_at.isoformat(),
@@ -140,6 +155,10 @@ def main() -> None:
     )
     parser.add_argument("--region", default="ng")
     parser.add_argument(
+        "--cursor",
+        help="Resume the next raw-board page using a cursor returned less than five minutes ago",
+    )
+    parser.add_argument(
         "--execute-paid-scan",
         action="store_true",
         help="Actually fetch token-priced raw odds after quoting the request",
@@ -160,6 +179,7 @@ def main() -> None:
             region=args.region,
             execute_paid_scan=args.execute_paid_scan,
             confirm_authorised_use=args.confirm_authorised_use,
+            cursor=args.cursor,
         ))
     except (ValueError, RuntimeError) as exc:
         parser.error(str(exc))
