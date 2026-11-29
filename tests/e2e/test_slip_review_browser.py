@@ -398,6 +398,75 @@ def test_signed_in_user_can_review_and_revoke_another_session_in_browser(footbal
     def account_api(route):
         request = route.request
         path = urlparse(request.url).path
+        if path == "/api/v1/ai-research/providers" and request.method == "GET":
+            _json_response(route, {
+                "providers": [
+                    {
+                        "provider_id": "ollama",
+                        "name": "Ollama (local)",
+                        "kind": "local",
+                        "configured": True,
+                        "enabled": False,
+                        "model": "qwen3:4b",
+                        "billing_mode": "local_hardware_no_provider_api_fee",
+                        "status": "not_enabled",
+                        "note": "The local Ollama service is not enabled on this server.",
+                    },
+                    {
+                        "provider_id": "openrouter",
+                        "name": "OpenRouter free models",
+                        "kind": "cloud",
+                        "configured": False,
+                        "enabled": False,
+                        "model": "openrouter/free",
+                        "billing_mode": "free_models_only",
+                        "status": "api_key_not_configured",
+                        "note": "No OpenRouter key configured.",
+                    },
+                    {
+                        "provider_id": "gemini",
+                        "name": "Google Gemini API",
+                        "kind": "cloud",
+                        "configured": False,
+                        "enabled": False,
+                        "model": None,
+                        "billing_mode": "operator_confirmed_free_tier_only",
+                        "status": "api_key_or_model_not_configured",
+                        "note": "No Gemini key configured.",
+                    },
+                ],
+                "privacy": {
+                    "cloud_calls_require_explicit_consent": True,
+                    "local_ollama_calls_stay_on_the_configured_server": True,
+                    "review_packets_are_not_saved_by_this_endpoint": True,
+                },
+            })
+            return
+        if path == "/api/v1/ai-research/reviews" and request.method == "POST":
+            captured["ai_review_request"] = request.post_data_json
+            captured["ai_review_csrf"] = request.headers.get("x-csrf-token")
+            _json_response(route, {
+                "run_id": "ai-review-e2e-1",
+                "created_at": "2026-11-29T09:30:00+00:00",
+                "task": "general_review",
+                "provider_results": [],
+                "manual_reviews": [{
+                    "provider_id": "manual",
+                    "reviewer": "Claude (manual)",
+                    "status": "user_supplied",
+                    "response": "Check sample sizes before trusting the claim.",
+                }],
+                "skipped_providers": [],
+                "completed_provider_count": 0,
+                "failed_provider_count": 0,
+                "aggregation": {
+                    "status": "independent_reviews_only",
+                    "message": "Opinions are not averaged into a calibrated probability.",
+                },
+                "persistence": "not_saved",
+                "external_processing_consent": False,
+            })
+            return
         if path == "/api/v1/integrations/status" and request.method == "GET":
             _json_response(route, {
                 "integrations": [],
@@ -488,6 +557,21 @@ def test_signed_in_user_can_review_and_revoke_another_session_in_browser(footbal
             expect(page.locator("#auth-gate")).to_be_hidden()
             expect(page.locator("#auth-session-bar")).to_be_visible()
             expect(page.locator("#auth-user-label")).to_contain_text("analyst@example.test")
+            expect(page.locator("#ai-research-workbench")).to_be_visible()
+            expect(page.locator("#ai-provider-grid")).to_contain_text("Ollama (local)")
+            expect(page.locator("#ai-provider-grid")).to_contain_text("api key not configured")
+
+            page.locator("#ai-review-question").fill("Challenge this sample claim.")
+            page.locator("#ai-manual-reviews-list textarea").first.fill(
+                "Check sample sizes before trusting the claim."
+            )
+            page.get_by_role("button", name="Run independent reviews").click()
+            expect(page.locator("#ai-review-results")).to_contain_text("Claude (manual)")
+            expect(page.locator("#ai-review-results")).to_contain_text("Opinions are not averaged")
+            assert captured["ai_review_request"]["providers"] == []
+            assert captured["ai_review_request"]["allow_external_processing"] is False
+            assert captured["ai_review_request"]["manual_reviews"][0]["reviewer"] == "Claude (manual)"
+            assert captured["ai_review_csrf"] == "browser-e2e-csrf-token"
 
             page.get_by_role("button", name="Security activity").click()
             expect(page.locator("#security-activity-panel")).to_be_visible()
