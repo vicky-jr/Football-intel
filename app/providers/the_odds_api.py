@@ -279,10 +279,9 @@ class TheOddsAPIProvider:
                         parsed_start = parsed_start.replace(tzinfo=timezone.utc)
                 except ValueError:
                     parsed_start = None
-            if parsed_start is not None and parsed_start <= now:
-                event_status = "in_play"
-            else:
-                event_status = "scheduled"
+            # This API event payload does not expose a definitive event status.
+            # A past start time alone cannot distinguish live from completed.
+            event_status = None
             home = raw_event.get("home_team")
             away = raw_event.get("away_team")
             event_name = (
