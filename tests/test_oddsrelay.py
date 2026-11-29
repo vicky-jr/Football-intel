@@ -77,20 +77,23 @@ def test_oddsrelay_discovers_catalogue_and_preserves_all_bookmaker_market_rows()
         if request.url.path == "/v2/bookmakers":
             assert params["region"] == ["ng"]
             return httpx.Response(200, json=_envelope([
-                {"key": "sportybet", "title": "SportyBet", "regions": ["ng"]},
-                {"key": "betway", "title": "Betway", "regions": ["ng"]},
+                {"key": "sportybet", "name": "SportyBet", "regions": ["ng"], "is_exchange": False},
+                {"key": "betway", "name": "Betway", "regions": ["ng"], "is_exchange": False},
             ]), request=request)
         if request.url.path == "/v2/sports":
             assert params["region"] == ["ng"]
             if params.get("cursor") == ["catalogue-next"]:
                 return httpx.Response(200, json=_envelope([
                     {"key": "soccer_nigeria_premier", "group": "Soccer",
-                     "title": "Nigeria Premier League", "markets": []},
+                     "title": "Nigeria Premier League", "regions": ["ng"], "markets": []},
                 ]), request=request)
             return httpx.Response(200, json=_envelope([
                 {"key": "soccer_africa", "group": "Soccer",
-                 "title": "African Football", "markets": []},
+                 "title": "African Football", "regions": ["ng"], "markets": []},
             ], "catalogue-next"), request=request)
+        if request.url.path == "/v2/coverage":
+            assert params["region"] == ["ng"]
+            return httpx.Response(200, json={"regions": [{"code": "ng"}]}, request=request)
         if request.url.path == "/v2/odds/raw":
             assert params["region"] == ["ng"]
             assert params["sports"] == ["soccer_nigeria_premier"]
@@ -124,6 +127,7 @@ def test_oddsrelay_discovers_catalogue_and_preserves_all_bookmaker_market_rows()
     books, sports, competitions, events, markets = asyncio.run(run())
 
     assert [item["id"] for item in books] == ["sportybet", "betway"]
+    assert [item["name"] for item in books] == ["SportyBet", "Betway"]
     assert sports == [{"id": "Soccer", "name": "Soccer", "source": "oddsrelay"}]
     assert [item["id"] for item in competitions] == [
         "soccer_africa", "soccer_nigeria_premier"
@@ -155,6 +159,7 @@ def test_oddsrelay_quotes_are_free_and_do_not_fetch_raw_data():
         assert request.url.path == "/v2/odds/raw"
         params = parse_qs(request.url.query.decode())
         assert params["quote"] == ["true"]
+        assert params["cursor"] == ["resume-page-2"]
         return httpx.Response(
             200, json={"cost": 37, "remaining": 50000, "rate_card": "test"},
             request=request,
@@ -168,7 +173,9 @@ def test_oddsrelay_quotes_are_free_and_do_not_fetch_raw_data():
         )
         provider = OddsRelayRawProvider(client=client, region="ng")
         try:
-            return await provider.quote_raw("soccer_nigeria_premier", "2026-11-29")
+            return await provider.quote_raw(
+                "soccer_nigeria_premier", "2026-11-29", cursor="resume-page-2"
+            )
         finally:
             await provider.close()
 
@@ -222,3 +229,89 @@ def test_oddsrelay_provider_rejects_invalid_date_or_page_configuration():
         OddsRelayRawProvider(
             client=object(), region="ng", page_size=251
         )
+
+
+
+def test_oddsrelay_raw_page_cap_returns_data_and_explicit_resume_cursor():
+    event = {
+        "id": "or_evt_page_1",
+        "sport_key": "soccer_nigeria_premier",
+        "sport_title": "Nigeria Premier League",
+        "competition_key": "soccer_nigeria_premier",
+        "previous_ids": [],
+        "commence_time": "2026-11-29T12:00:00Z",
+        "home_team": "Team A",
+        "away_team": "Team B",
+        "bookmakers": [],
+    }
+
+    def handler(request):
+        params = parse_qs(request.url.query.decode())
+        if request.url.path == "/v2/odds/raw":
+            if "cursor" in params:
+                assert params["cursor"] == ["start-page"]
+                return httpx.Response(
+                    200,
+                    json=_envelope([event], "next-page"),
+                    request=request,
+                )
+            return httpx.Response(
+                200, json=_envelope([event], "next-page"), request=request
+            )
+        raise AssertionError(f"unexpected URL: {request.url}")
+
+    async def run():
+        client = OddsRelayClient(
+            api_key="test-key",
+            base_url="https://api.oddsrelay.test",
+            transport=httpx.MockTransport(handler),
+        )
+        provider = OddsRelayRawProvider(
+            client=client, region="ng", max_pages=1
+        )
+        try:
+            events = await provider.list_events(
+                "soccer_nigeria_premier", "2026-11-29"
+            )
+            assert len(events) == 1
+            assert provider.last_raw_pagination_complete is False
+            assert provider.last_raw_next_cursor == "next-page"
+            # The next invocation can quote and collect exactly this page.
+            resumed = OddsRelayRawProvider(
+                client=client, region="ng", max_pages=1, page_cursor="start-page"
+            )
+            resumed_events = await resumed.list_events(
+                "soccer_nigeria_premier", "2026-11-29"
+            )
+            assert len(resumed_events) == 1
+        finally:
+            await client.close()
+
+    asyncio.run(run())
+
+
+def test_oddsrelay_coverage_lookup_is_region_specific():
+    seen = []
+
+    def handler(request):
+        seen.append(request)
+        params = parse_qs(request.url.query.decode())
+        assert params["region"] == ["ng"]
+        return httpx.Response(
+            200, json={"region": "ng", "bookmakers": []}, request=request
+        )
+
+    async def run():
+        client = OddsRelayClient(
+            api_key="test-key",
+            base_url="https://api.oddsrelay.test",
+            transport=httpx.MockTransport(handler),
+        )
+        provider = OddsRelayRawProvider(client=client, region="ng")
+        try:
+            body = await provider.get_coverage()
+            assert body["region"] == "ng"
+        finally:
+            await provider.close()
+
+    asyncio.run(run())
