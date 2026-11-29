@@ -175,6 +175,70 @@
     }
   }
 
+  function correctionEditor(values, onSave, onCancel) {
+    const form = node("div", "correction-form");
+    const fields = {};
+    const definitions = [
+      ["event", "Event / fixture", values.event || ""],
+      ["market", "Market", values.market || ""],
+      ["selection", "Selection", values.selection || ""],
+      ["odds", "Decimal odds", values.odds || ""],
+      ["period", "Period (optional)", values.period || ""]
+    ];
+    definitions.forEach(([key, label, value]) => {
+      const wrapper = node("label", "correction-field");
+      wrapper.append(node("span", "", label));
+      const input = node("input");
+      input.type = "text";
+      input.value = String(value);
+      input.maxLength = key === "odds" ? 24 : 300;
+      input.autocomplete = "off";
+      input.setAttribute("aria-label", label);
+      wrapper.append(input);
+      fields[key] = input;
+      form.append(wrapper);
+    });
+    const actions = node("div", "correction-actions");
+    const save = node("button", "small-button", "Save correction");
+    save.type = "button";
+    save.addEventListener("click", async () => {
+      const values = Object.fromEntries(
+        Object.entries(fields).map(([key, input]) => [key, input.value.trim()])
+      );
+      const odds = Number(values.odds);
+      if (!values.event || !values.market || !values.selection) {
+        setNotice("Enter the event, market and selection explicitly. Football Intel will not guess missing fields.", "error");
+        return;
+      }
+      if (!values.odds || !Number.isFinite(odds) || odds <= 1 || odds > 100000) {
+        setNotice("Enter valid decimal odds greater than 1 and no higher than 100000.", "error");
+        return;
+      }
+      await onSave({
+        event: values.event,
+        market: values.market,
+        selection: values.selection,
+        odds,
+        period: values.period || null
+      });
+    });
+    const cancel = node("button", "remove-button", "Cancel");
+    cancel.type = "button";
+    cancel.addEventListener("click", onCancel);
+    actions.append(save, cancel);
+    form.append(actions);
+    return form;
+  }
+
+  async function persistCorrectionNotice(successMessage) {
+    const saved = await persistReviewProgress();
+    if (!signedInUser || saved) {
+      setNotice(successMessage, "success");
+    } else {
+      setNotice("The correction is applied in this session, but it could not be saved to submission history.", "error");
+    }
+  }
+
   function renderDrafts() {
     draftsList.replaceChildren();
     $("drafts-empty").hidden = state.drafts.length > 0 || (state.unresolved || []).length > 0;
@@ -186,13 +250,63 @@
       meta.append(node("span", "meta-chip", draft.market_description));
       meta.append(node("span", "meta-chip", draft.selection_description));
       meta.append(node("span", "meta-chip", "User odds: " + draft.odds_decimal));
+      if (draft.manual_correction) meta.append(node("span", "meta-chip", "Manually corrected"));
       card.append(meta);
       if (draft.period_description) card.append(node("p", "subtext", "Period: " + draft.period_description));
+
+      const actions = node("div", "draft-actions");
+      const edit = node("button", "small-button", draft.editing ? "Editing…" : "Correct details");
+      edit.type = "button";
+      edit.disabled = !!draft.editing;
+      edit.addEventListener("click", () => {
+        draft.editing = true;
+        renderDrafts();
+      });
+      actions.append(edit);
       const find = node("button", "small-button", draft.searching ? "Searching…" : "Find fixture and markets");
       find.type = "button";
-      find.disabled = !!draft.searching;
+      find.disabled = !!draft.searching || !!draft.editing;
       find.addEventListener("click", () => searchFixtures(index));
-      card.append(find);
+      actions.append(find);
+      card.append(actions);
+
+      if (draft.editing) {
+        card.append(correctionEditor({
+          event: draft.event_description,
+          market: draft.market_description,
+          selection: draft.selection_description,
+          odds: draft.odds_decimal,
+          period: draft.period_description
+        }, async corrected => {
+          const previousSlipCount = state.slip.length;
+          state.slip = state.slip.filter(leg =>
+            leg.draft_id ? leg.draft_id !== draft.draft_id : leg.draft_index !== index
+          );
+          const removedSlipCount = previousSlipCount - state.slip.length;
+          draft.event_description = corrected.event;
+          draft.market_description = corrected.market;
+          draft.selection_description = corrected.selection;
+          draft.odds_decimal = corrected.odds;
+          draft.period_description = corrected.period;
+          draft.manual_correction = true;
+          draft.status = "user_corrected_pending_research";
+          draft.editing = false;
+          draft.searching = false;
+          // A corrected event/market must be searched again; do not keep stale candidates.
+          delete draft.searchResult;
+          delete draft.searchError;
+          renderDrafts();
+          renderSlip();
+          const message = removedSlipCount
+            ? "Draft corrected and " + removedSlipCount + " previously added slip leg(s) removed. Search again and review the revised selection."
+            : "Draft corrected. Search again to match the revised event and market evidence.";
+          await persistCorrectionNotice(message);
+        }, () => {
+          draft.editing = false;
+          renderDrafts();
+        }));
+      }
+
       if (draft.searchResult) {
         const candidates = node("div", "candidate-list");
         if (!draft.searchResult.candidates?.length) {
@@ -204,11 +318,60 @@
       }
       draftsList.append(card);
     });
-    (state.unresolved || []).forEach(line => {
+    (state.unresolved || []).forEach((line, index) => {
       const card = node("article", "draft-card");
       card.append(node("h3", "", "Needs correction · line " + line.source_line_number));
       card.append(node("p", "subtext", line.raw_text));
       card.append(node("p", "subtext", line.reason));
+      if (line.editing) {
+        const columns = String(line.raw_text || "").split("|").map(part => part.trim());
+        const explicitColumns = columns.length === 4 || columns.length === 5;
+        card.append(correctionEditor({
+          event: explicitColumns ? columns[0] : "",
+          market: explicitColumns ? columns[1] : "",
+          selection: explicitColumns ? columns[2] : "",
+          odds: explicitColumns ? columns[3] : "",
+          period: explicitColumns ? (columns[4] || "") : ""
+        }, async corrected => {
+          const manualDraft = {
+            draft_id: "manual-" + line.source_line_number + "-" + Date.now(),
+            source_line_number: line.source_line_number,
+            raw_text: line.raw_text,
+            event_description: corrected.event,
+            market_description: corrected.market,
+            selection_description: corrected.selection,
+            odds_decimal: corrected.odds,
+            period_description: corrected.period,
+            status: "user_corrected_pending_research",
+            unresolved_fields: [],
+            canonical_event_id: null,
+            canonical_market_id: null,
+            selection_key: null,
+            manual_correction: true
+          };
+          state.drafts.push(manualDraft);
+          state.drafts.sort((a, b) => (a.source_line_number || 0) - (b.source_line_number || 0));
+          state.slip.forEach(leg => {
+            const draftIndex = state.drafts.findIndex(item => item.draft_id === leg.draft_id);
+            if (draftIndex >= 0) leg.draft_index = draftIndex;
+          });
+          state.unresolved.splice(index, 1);
+          renderDrafts();
+          renderSlip();
+          await persistCorrectionNotice("Unresolved line structured by you. It is still unverified; search for the exact fixture and markets.");
+        }, () => {
+          line.editing = false;
+          renderDrafts();
+        }));
+      } else {
+        const correct = node("button", "small-button", "Structure this line");
+        correct.type = "button";
+        correct.addEventListener("click", () => {
+          line.editing = true;
+          renderDrafts();
+        });
+        card.append(correct);
+      }
       draftsList.append(card);
     });
   }
@@ -304,6 +467,7 @@
       }
       state.slip.push({
         identity,
+        draft_id: state.drafts[draftIndex]?.draft_id || null,
         provider_id: event.provider,
         source_event_id: event.source_event_id,
         source_book_id: market.source_book_id,
@@ -518,7 +682,11 @@
       state.unresolved = Array.isArray(saved.unresolved_lines) ? saved.unresolved_lines : [];
       // Saved confirmations are historical. Require the user to confirm every leg again.
       state.slip = Array.isArray(saved.slip)
-        ? saved.slip.map(leg => ({ ...leg, user_confirmed: false }))
+        ? saved.slip.map(leg => ({
+            ...leg,
+            draft_id: leg.draft_id || state.drafts[leg.draft_index]?.draft_id || null,
+            user_confirmed: false
+          }))
         : [];
       $("source-text").value = source.extracted_text || "";
       const modeInput = document.querySelector('input[name="mode"][value="' + mode + '"]');
