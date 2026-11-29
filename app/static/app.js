@@ -68,6 +68,12 @@
     } else {
       $("auth-user-label").textContent = "Signed in as " + signedInUser.email;
     }
+    document.dispatchEvent(new CustomEvent("fi-auth-state", {
+      detail: {
+        signedIn: !!signedInUser,
+        authenticationRequired: !!authConfig.authentication_required
+      }
+    }));
   }
 
   function showAuthError(message) {
@@ -1330,11 +1336,9 @@
     try {
       const configResponse = await fetch("/api/v1/auth/config", { credentials: "same-origin" });
       authConfig = await configResponse.json();
-      if (!authConfig.authentication_required) {
-        signedInUser = null;
-        setAuthGate(false);
-        return;
-      }
+      // Optional sign-in in development enables account-scoped tools such as
+      // the AI Research Council without forcing authentication for the rest
+      // of the local workspace.
       const response = await fetch("/api/v1/auth/me", { credentials: "same-origin" });
       if (response.ok) {
         const body = await response.json();
@@ -1345,7 +1349,7 @@
         await loadSecurityEvents();
       } else {
         signedInUser = null;
-        setAuthGate(true);
+        setAuthGate(!!authConfig.authentication_required);
       }
       $("auth-register").hidden = !authConfig.registration_enabled;
       $("auth-display-name").parentElement.querySelector("label")?.toggleAttribute("hidden", !authConfig.registration_enabled);
@@ -1354,8 +1358,9 @@
         ? "New passwords must contain at least 12 characters."
         : "Self-registration is disabled. Use an account provisioned by the service administrator.";
     } catch (_error) {
-      // Local development may still be used without the optional account endpoint.
-      setAuthGate(false);
+      // Local development remains usable without the optional account endpoint.
+      signedInUser = null;
+      setAuthGate(!!authConfig.authentication_required);
     }
   }
 
