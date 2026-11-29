@@ -102,8 +102,9 @@ to predict the next independent outcome.
 - **Specialist research interface:** evidence-gated specialist assessments, conflict
   reporting and abstention. Actual specialist AI models/agents have not been deployed.
 - **Confidence and analyst workspace:** transparent evidence-readiness scoring, local
-  projects, evidence-linked notes and watchlists. Authentication and tenant isolation
-  are still required before multi-user public deployment.
+  projects, evidence-linked notes and watchlists. Authenticated workspace, alert and
+  risk-ledger requests use server-derived account ownership when authentication is enforced;
+  production roles, audit, lifecycle controls and operational hardening remain outstanding.
 
 See [the complete capability notes](docs/feature-suite.md), [market taxonomy](docs/market-taxonomy.md),
 [settlement rules](docs/settlement-rules.md), [data quality](docs/data-quality.md) and
