@@ -249,11 +249,10 @@ def test_oddsrelay_raw_page_cap_returns_data_and_explicit_resume_cursor():
         params = parse_qs(request.url.query.decode())
         if request.url.path == "/v2/odds/raw":
             if "cursor" in params:
-                assert params["cursor"] == ["start-page"]
+                assert params["cursor"] == ["next-page"]
+                next_event = {**event, "id": "or_evt_page_2"}
                 return httpx.Response(
-                    200,
-                    json=_envelope([event], "next-page"),
-                    request=request,
+                    200, json=_envelope([next_event]), request=request
                 )
             return httpx.Response(
                 200, json=_envelope([event], "next-page"), request=request
@@ -278,12 +277,14 @@ def test_oddsrelay_raw_page_cap_returns_data_and_explicit_resume_cursor():
             assert provider.last_raw_next_cursor == "next-page"
             # The next invocation can quote and collect exactly this page.
             resumed = OddsRelayRawProvider(
-                client=client, region="ng", max_pages=1, page_cursor="start-page"
+                client=client, region="ng", max_pages=1,
+                page_cursor=provider.last_raw_next_cursor
             )
             resumed_events = await resumed.list_events(
                 "soccer_nigeria_premier", "2026-11-29"
             )
-            assert len(resumed_events) == 1
+            assert [item.source_event_id for item in resumed_events] == ["or_evt_page_2"]
+            assert resumed.last_raw_pagination_complete is True
         finally:
             await client.close()
 
