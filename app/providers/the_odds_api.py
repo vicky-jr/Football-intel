@@ -20,7 +20,7 @@ from app.providers.base import ProviderEvent, ProviderMarket, ProviderSelection
 DEFAULT_BASE_URL = "https://api.the-odds-api.com"
 DEFAULT_REGIONS = ("eu",)
 DEFAULT_MARKETS = ("h2h",)
-SUPPORTED_REGIONS = frozenset({"us", "us2", "uk", "au", "ca", "eu", "fr", "se", "fi"})
+SUPPORTED_REGIONS = frozenset({"us", "us2", "us_dfs", "us_ex", "uk", "au", "ca", "eu", "fr", "se", "fi"})
 FEATURED_MARKETS = frozenset({"h2h", "spreads", "totals", "outrights"})
 _SPORT_KEY_RE = re.compile(r"^[A-Za-z0-9_]{1,120}$")
 
@@ -323,7 +323,7 @@ class TheOddsAPIProvider:
         event: ProviderEvent,
         package: str,
     ) -> list[ProviderMarket]:
-        if package not in {"default", "featured", "current"}:
+        if package not in {"default", "featured", "current"} and not package.startswith("featured:"):
             raise ValueError("The Odds API adapter supports the featured current-odds package")
         raw_event = self._odds_by_event.get(event.source_event_id)
         if raw_event is None:
