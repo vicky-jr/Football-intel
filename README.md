@@ -127,6 +127,47 @@ This is an authentication foundation, not a complete identity platform or a publ
 
 Auth endpoints: `/api/v1/auth/config`, `/api/v1/auth/register`, `/api/v1/auth/login`, `/api/v1/auth/me`, `/api/v1/auth/sessions`, `/api/v1/auth/security-events` and `/api/v1/auth/logout`.
 
+
+## Free-tier AI Research Council (preview)
+
+Football Intel now exposes an opt-in, account-scoped multi-model review API. It is designed to use no-paid-API routes where available; it does not imply that every commercial AI offers a free developer API.
+
+Supported routes:
+
+- **Ollama (local):** install Ollama on the same machine that runs the Football Intel server, download a model such as `qwen3:4b`, and set `FOOTBALL_INTEL_OLLAMA_ENABLED=true`. Set `FOOTBALL_INTEL_OLLAMA_MODEL` or `FOOTBALL_INTEL_OLLAMA_BASE_URL` to change the defaults. Local inference uses your machine's CPU/RAM/GPU and has no per-request provider API fee.
+- **OpenRouter free models:** set `OPENROUTER_API_KEY`. The default model is `openrouter/free`; alternatively configure a model ID ending in `:free`. Any other model ID is blocked by the adapter. There is no paid-model fallback. Free-model quotas are controlled by OpenRouter and can change.
+- **Google Gemini:** set `FOOTBALL_INTEL_GEMINI_API_KEY`, `FOOTBALL_INTEL_GEMINI_MODEL` to a model currently eligible for your project's free tier, and `FOOTBALL_INTEL_GEMINI_FREE_TIER_CONFIRMED=true` only after checking eligibility and billing configuration. Prefer a dedicated project without billing attached. Google states that free-tier content may be used to improve its products, so do not send sensitive personal or account data.
+- **Claude, Grok, Mistral and Perplexity:** use their free consumer websites where available, then add the resulting independent opinions to `manual_reviews`. This avoids pretending their web subscriptions are free API access. Provider websites, APIs, quotas and terms can change.
+
+Provider secrets are server environment variables only; never put keys in source control, browser JavaScript, a request body or a chat message. The API-key values are never returned by the provider-status endpoint.
+
+Authenticated endpoints:
+
+- `GET /api/v1/ai-research/providers` — reports configured/available routes without exposing secrets.
+- `POST /api/v1/ai-research/reviews` — runs selected independent reviews over a bounded evidence packet and may include manually pasted opinions.
+
+Example request:
+
+```json
+{
+  "task": "event_analysis",
+  "question": "Audit these event and market observations. Identify missing evidence and alternative scenarios.",
+  "evidence": [
+    {"id": "E1", "label": "Stored fixture observation", "content": "Paste the verified observation here."},
+    {"id": "E2", "label": "Market observation", "content": "Paste the exact bookmaker market and timestamp here."}
+  ],
+  "providers": ["ollama", "openrouter", "gemini"],
+  "allow_external_processing": false,
+  "manual_reviews": [
+    {"reviewer": "Claude (manual)", "response": "Paste the independent review here."}
+  ]
+}
+```
+
+Cloud providers are not sent the packet unless `allow_external_processing` is explicitly `true`. Local Ollama may run without cloud consent when enabled and selected. Requests and returned reviews are not persisted by this API. The system gives reviewers different roles (evidence reviewer, challenger, quantitative/settlement auditor), but does not average their opinions or treat model agreement as a true probability or a betting recommendation. Deterministic evidence, market settlement rules and prospective model backtests remain authoritative.
+
+This is the API foundation, not yet a browser-based research console. No provider is connected automatically until the server operator configures it.
+
 ## Browser workspace
 
 Start the API locally, then open `http://localhost:8000/app` for the initial bet-slip review workspace. It supports written notes and PNG/JPEG/WebP OCR intake, fixture candidate search against locally stored snapshots, exact bookmaker-market-selection review, individual confirmation and all-or-nothing multi-leg mapping resolution. A fully resolved canonical slip can then be checked against stored destination-bookmaker observations through verified bookmaker links, canonical mappings and comparable settlement profiles. The workspace labels those prices as historical observations, displays per-leg mapping blockers and never generates booking codes or places bets. AI prediction and AI-assisted selection improvement are shown as not yet available until validated models and their evidence pipelines are implemented. The current workspace is an engineering MVP. Production authentication is available through the account/session foundation, but email verification, password recovery, MFA, deployment hardening and a formal security review are still outstanding.
