@@ -37,6 +37,7 @@ class OddsRelayClient:
         parsed_base = urlsplit(base_url)
         if parsed_base.scheme not in {"https", "http"} or not parsed_base.netloc:
             raise ValueError("base_url must be an absolute HTTP(S) URL")
+        self.last_page_state: dict[str, dict[str, Any]] = {}
         self._client = httpx.AsyncClient(
             base_url=base_url.rstrip("/") + "/",
             headers={
@@ -74,15 +75,17 @@ class OddsRelayClient:
         params: dict[str, Any],
         *,
         max_pages: int = 1000,
+        initial_cursor: str | None = None,
+        allow_partial: bool = False,
     ) -> list[dict[str, Any]]:
-        """Read every cursor page, rejecting malformed or looping cursors."""
+        """Read cursor pages and expose deliberate page caps without hiding gaps."""
         if max_pages < 1:
             raise ValueError("max_pages must be positive")
         base_params = dict(params)
-        cursor: str | None = None
-        seen_cursors: set[str] = set()
+        cursor = initial_cursor
+        seen_cursors: set[str] = {cursor} if cursor else set()
         rows: list[dict[str, Any]] = []
-        for _ in range(max_pages):
+        for page_number in range(1, max_pages + 1):
             page_params = dict(base_params)
             if cursor:
                 page_params["cursor"] = cursor
@@ -96,6 +99,9 @@ class OddsRelayClient:
                 raise ValueError(f"OddsRelay {path} response has invalid metadata")
             next_cursor = meta.get("next_cursor")
             if next_cursor in (None, ""):
+                self.last_page_state[path] = {
+                    "complete": True, "pages_read": page_number, "next_cursor": None
+                }
                 return rows
             if not isinstance(next_cursor, str):
                 raise ValueError(f"OddsRelay {path} next_cursor must be a string")
@@ -103,7 +109,16 @@ class OddsRelayClient:
                 raise RuntimeError(f"OddsRelay {path} returned a repeated cursor")
             seen_cursors.add(next_cursor)
             cursor = next_cursor
-        raise RuntimeError(f"OddsRelay {path} exceeded the {max_pages}-page safety limit")
+
+        self.last_page_state[path] = {
+            "complete": False, "pages_read": max_pages, "next_cursor": cursor
+        }
+        if allow_partial:
+            return rows
+        raise RuntimeError(
+            f"OddsRelay {path} exceeded the {max_pages}-page safety limit; "
+            "resume from the returned next_cursor or increase max_pages"
+        )
 
     async def close(self) -> None:
         await self._client.aclose()
@@ -126,6 +141,7 @@ class OddsRelayRawProvider:
         region: str = DEFAULT_REGION,
         page_size: int = 250,
         max_pages: int = 1000,
+        page_cursor: str | None = None,
     ) -> None:
         normalized_region = region.strip().lower()
         if not normalized_region or not normalized_region.isalpha():
@@ -138,6 +154,9 @@ class OddsRelayRawProvider:
         self.region = normalized_region
         self.page_size = page_size
         self.max_pages = max_pages
+        self.page_cursor = page_cursor
+        self.last_raw_pagination_complete = True
+        self.last_raw_next_cursor: str | None = None
         self.client = client or OddsRelayClient(api_key=api_key)
         self._sports_cache: list[dict[str, Any]] | None = None
         self._books_cache: list[dict[str, Any]] | None = None
@@ -159,7 +178,7 @@ class OddsRelayRawProvider:
             key = row.get("key")
             if key:
                 item.setdefault("id", str(key))
-                item.setdefault("name", row.get("title") or str(key))
+                item.setdefault("name", row.get("name") or row.get("title") or str(key))
             result.append(item)
         return result
 
@@ -240,8 +259,15 @@ class OddsRelayRawProvider:
         # against the supplier's token balance. This method is called only from
         # an explicitly initiated ingestion scan, never during app startup.
         events = await self.client.list_pages(
-            "v2/odds/raw", params, max_pages=self.max_pages
+            "v2/odds/raw",
+            params,
+            max_pages=self.max_pages,
+            initial_cursor=self.page_cursor,
+            allow_partial=True,
         )
+        page_state = self.client.last_page_state.get("v2/odds/raw", {})
+        self.last_raw_pagination_complete = bool(page_state.get("complete", True))
+        self.last_raw_next_cursor = page_state.get("next_cursor")
         result: list[ProviderEvent] = []
         for raw_event in events:
             source_id = raw_event.get("id")
@@ -389,21 +415,23 @@ class OddsRelayRawProvider:
         self,
         competition_id: str,
         scan_date: str,
+        *,
+        cursor: str | None = None,
     ) -> dict[str, Any]:
-        """Free cost quote for one competition/date raw-board request."""
+        """Free cost quote for one competition/date/page raw-board request."""
         start, end = self._utc_window(scan_date)
-        return await self.client.get_json(
-            "v2/odds/raw",
-            {
-                "region": self.region,
-                "sports": competition_id,
-                "commenceTimeFrom": start,
-                "commenceTimeTo": end,
-                "inPlay": "include",
-                "limit": self.page_size,
-                "quote": "true",
-            },
-        )
+        params: dict[str, Any] = {
+            "region": self.region,
+            "sports": competition_id,
+            "commenceTimeFrom": start,
+            "commenceTimeTo": end,
+            "inPlay": "include",
+            "limit": self.page_size,
+            "quote": "true",
+        }
+        if cursor:
+            params["cursor"] = cursor
+        return await self.client.get_json("v2/odds/raw", params)
 
     async def get_usage(self) -> dict[str, Any]:
         """Read free account usage/scope metadata without fetching odds."""
