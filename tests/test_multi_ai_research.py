@@ -122,7 +122,10 @@ def test_opted_in_reviews_run_independently_without_averaging_probabilities(monk
     assert result["aggregation"]["status"] == "independent_reviews_only"
 
 
-def test_ai_research_api_requires_account_and_supports_manual_reviews():
+def test_ai_research_api_requires_account_and_supports_manual_reviews(monkeypatch):
+    monkeypatch.setenv("OPENROUTER_API_KEY", "openrouter-test-secret")
+    monkeypatch.setenv("FOOTBALL_INTEL_GEMINI_API_KEY", "gemini-test-secret")
+    monkeypatch.setenv("FOOTBALL_INTEL_GEMINI_MODEL", "gemini-test-model")
     client = TestClient(app)
     unauthenticated = client.get("/api/v1/ai-research/providers")
     assert unauthenticated.status_code == 401
@@ -138,7 +141,8 @@ def test_ai_research_api_requires_account_and_supports_manual_reviews():
     assert {item["provider_id"] for item in body["providers"]} == {
         "ollama", "openrouter", "gemini"
     }
-    assert "api_key" not in providers.text
+    assert "openrouter-test-secret" not in providers.text
+    assert "gemini-test-secret" not in providers.text
     review = client.post("/api/v1/ai-research/reviews", json={
         "question": "Compare these independent opinions.",
         "providers": [],
