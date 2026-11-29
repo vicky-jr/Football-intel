@@ -85,7 +85,7 @@ class TheOddsAPIClient:
     async def list_sports(self, *, include_inactive: bool = False) -> list[dict[str, Any]]:
         """List sports from the documented zero-quota catalogue endpoint."""
         payload = await self.get_json(
-            "v4/sports",
+            "v4/sports/",
             {"all": "true"} if include_inactive else None,
         )
         if not isinstance(payload, list):
@@ -104,7 +104,7 @@ class TheOddsAPIClient:
         if not _SPORT_KEY_RE.fullmatch(sport_key):
             raise ValueError("invalid sport key")
         payload = await self.get_json(
-            f"v4/sports/{sport_key}/odds",
+            f"v4/sports/{sport_key}/odds/",
             {
                 "regions": ",".join(regions),
                 "markets": ",".join(markets),
@@ -113,6 +113,7 @@ class TheOddsAPIClient:
                 "commenceTimeFrom": commence_from,
                 "commenceTimeTo": commence_to,
                 "includeSids": "true",
+                "includeBetLimits": "true",
             },
         )
         if not isinstance(payload, list):
@@ -271,14 +272,6 @@ class TheOddsAPIProvider:
                 continue
             self._odds_by_event[source_id] = raw_event
             start_time = raw_event.get("commence_time")
-            parsed_start: datetime | None = None
-            if isinstance(start_time, str):
-                try:
-                    parsed_start = datetime.fromisoformat(start_time.replace("Z", "+00:00"))
-                    if parsed_start.tzinfo is None:
-                        parsed_start = parsed_start.replace(tzinfo=timezone.utc)
-                except ValueError:
-                    parsed_start = None
             # This API event payload does not expose a definitive event status.
             # A past start time alone cannot distinguish live from completed.
             event_status = None
