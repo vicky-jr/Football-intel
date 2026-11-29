@@ -283,7 +283,6 @@
           draft.selection_description = corrected.selection;
           draft.odds_decimal = corrected.odds;
           draft.period_description = corrected.period;
-          draft.raw_text = "User-corrected from source line " + (draft.source_line_number || "unknown");
           draft.manual_correction = true;
           draft.status = "user_corrected_pending_research";
           draft.editing = false;
