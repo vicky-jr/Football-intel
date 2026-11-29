@@ -1,7 +1,7 @@
 from uuid import uuid4
 from fastapi.testclient import TestClient
 from app.main import app
-from app.api.features import alert_store, workspace_store
+from app.api.features import alert_store, risk_ledger, submission_store, workspace_store
 
 client = TestClient(app)
 PASSWORD = "A very strong password with numbers 482!"
@@ -150,3 +150,161 @@ def test_security_event_endpoint_is_private_and_records_authentication_failures(
     assert session_client.get(
         "/api/v1/auth/security-events?limit=101", **owner_context
     ).status_code == 422
+
+
+def _seed_private_account_records(owner_id: str, label: str):
+    project = workspace_store.create_project(owner_id, f"{label} research project", "Private project notes")
+    note = workspace_store.add_note(
+        project["project_id"], f"{label} evidence note", "Only this owner should receive it.",
+        ["EVIDENCE-1"],
+    )
+    workspace_store.add_watchlist_item(
+        project["project_id"], f"{label}-event", "event", f"{label} event"
+    )
+    risk = risk_ledger.record(
+        owner_id, "2026-11-29T08:00:00+00:00", 25.0, "settled",
+        net_result=10.0, metadata={"memo": f"{label} risk entry"},
+    )
+    rule = alert_store.create_rule(
+        owner_id, "provider-test", f"{label}:market", threshold_percent=3.0
+    )
+    alert = alert_store.record_trigger(
+        rule["rule_id"], f"{label}-dedupe", "2026-11-29T08:05:00+00:00",
+        {"observed_price": 1.9, "memo": f"{label} alert"},
+    )
+    submission = submission_store.create(owner_id, {
+        "submission_id": f"{label}-submission",
+        "workflow_mode": "my_selections",
+        "source_evidence": {
+            "source_type": "text",
+            "sha256": ("a" if label == "owner" else "b") * 64,
+            "extracted_text": f"{label} private slip text",
+        },
+        "interpretation": {"selection_count": 1, "drafts": []},
+    })
+    return {
+        "project": project,
+        "note": note,
+        "risk": risk,
+        "rule": rule,
+        "alert": alert,
+        "submission": submission,
+    }
+
+
+def test_account_data_export_is_scoped_complete_and_excludes_auth_secrets():
+    from app.api.auth import auth_store
+
+    owner = auth_store.register_user(f"{uuid4().hex}@example.test", PASSWORD, "Owner")
+    foreign = auth_store.register_user(f"{uuid4().hex}@example.test", PASSWORD, "Foreign")
+    owner_session = auth_store.create_session(owner["user_id"])
+    owner_records = _seed_private_account_records(owner["user_id"], "owner")
+    _seed_private_account_records(foreign["user_id"], "foreign")
+    auth_store.record_security_event(owner["user_id"], "login_succeeded")
+
+    session_client = TestClient(app)
+    context = {
+        "cookies": {
+            "fi_session": owner_session["session_token"],
+            "fi_csrf": owner_session["csrf_token"],
+        }
+    }
+    missing_session = session_client.get("/api/v1/auth/data-export")
+    assert missing_session.status_code == 401
+
+    response = session_client.get("/api/v1/auth/data-export", **context)
+    assert response.status_code == 200, response.text
+    assert response.headers["content-type"].startswith("application/json")
+    assert "attachment" in response.headers["content-disposition"]
+    assert response.headers["cache-control"] == "no-store"
+    body = response.json()
+
+    assert body["format"] == "football-intel-account-export"
+    assert body["format_version"] == 1
+    assert body["account"]["email"] == owner["email"]
+    assert body["account"]["display_name"] == "Owner"
+
+    submissions = body["data"]["bet_slip_submissions"]
+    assert [item["submission_id"] for item in submissions] == ["owner-submission"]
+    assert submissions[0]["payload"]["source_evidence"]["extracted_text"] == "owner private slip text"
+
+    projects = body["data"]["analyst_workspace"]["projects"]
+    assert len(projects) == 1
+    assert projects[0]["name"] == "owner research project"
+    assert projects[0]["notes"][0]["title"] == "owner evidence note"
+    assert projects[0]["watchlist"][0]["item_key"] == "owner-event"
+
+    assert body["data"]["risk_ledger"][0]["metadata"]["memo"] == "owner risk entry"
+    assert body["data"]["market_alerts"]["rules"][0]["comparable_market_key"] == "owner:market"
+    assert body["data"]["market_alerts"]["events"][0]["result"]["memo"] == "owner alert"
+    assert any(
+        item["event_type"] == "login_succeeded"
+        for item in body["data"]["security_events"]
+    )
+
+    serialised = response.text
+    assert "foreign private slip text" not in serialised
+    assert "foreign research project" not in serialised
+    assert "foreign:market" not in serialised
+    assert PASSWORD not in serialised
+    assert owner_session["session_token"] not in serialised
+    assert owner_session["csrf_token"] not in serialised
+    assert "password_hash" not in serialised
+    assert body["not_included"]["ai_review_packets_and_results"].startswith("not persisted")
+    assert owner_records["submission"]["submission_id"] == "owner-submission"
+
+
+def test_account_deletion_requires_reauthentication_and_removes_only_owner_data():
+    from app.api.auth import auth_store
+
+    owner = auth_store.register_user(f"{uuid4().hex}@example.test", PASSWORD, "Delete me")
+    foreign = auth_store.register_user(f"{uuid4().hex}@example.test", PASSWORD, "Keep me")
+    owner_session = auth_store.create_session(owner["user_id"])
+    foreign_session = auth_store.create_session(foreign["user_id"])
+    own_records = _seed_private_account_records(owner["user_id"], "owner")
+    foreign_records = _seed_private_account_records(foreign["user_id"], "foreign")
+
+    session_client = TestClient(app)
+    context = {
+        "cookies": {
+            "fi_session": owner_session["session_token"],
+            "fi_csrf": owner_session["csrf_token"],
+        }
+    }
+    assert session_client.delete("/api/v1/auth/account", json={
+        "password": PASSWORD, "confirmation": "delete"
+    }, **context).status_code == 422
+
+    wrong_password = session_client.delete("/api/v1/auth/account", json={
+        "password": "incorrect password", "confirmation": "DELETE MY ACCOUNT"
+    }, **context)
+    assert wrong_password.status_code == 403
+    assert auth_store.session_for_token(owner_session["session_token"]) is not None
+    assert workspace_store.project_owner(own_records["project"]["project_id"]) == owner["user_id"]
+
+    deleted = session_client.delete("/api/v1/auth/account", json={
+        "password": PASSWORD, "confirmation": "DELETE MY ACCOUNT"
+    }, **context)
+    assert deleted.status_code == 200, deleted.text
+    body = deleted.json()
+    assert body["status"] == "account_deleted"
+    assert body["deleted_records"]["auth_users"] == 1
+    assert body["deleted_records"]["bet_slip_submissions"] == 1
+    assert body["deleted_records"]["analyst_projects"] == 1
+    assert body["deleted_records"]["analyst_notes"] == 1
+    assert body["deleted_records"]["analyst_watchlist"] == 1
+    assert body["deleted_records"]["alert_rules"] == 1
+    assert body["deleted_records"]["alert_events"] == 1
+    assert body["deleted_records"]["risk_entries"] == 1
+    assert auth_store.session_for_token(owner_session["session_token"]) is None
+    assert auth_store.session_for_token(foreign_session["session_token"]) is not None
+    assert workspace_store.project_owner(own_records["project"]["project_id"]) is None
+    assert workspace_store.project_owner(foreign_records["project"]["project_id"]) == foreign["user_id"]
+    assert submission_store.export_all(owner["user_id"]) == []
+    assert submission_store.export_all(foreign["user_id"])[0]["submission_id"] == "foreign-submission"
+    assert risk_ledger.export_user_data(owner["user_id"]) == []
+    assert len(risk_ledger.export_user_data(foreign["user_id"])) >= 1
+    assert alert_store.list_rules(owner["user_id"]) == []
+    assert len(alert_store.list_rules(foreign["user_id"])) >= 1
+    assert auth_store.authenticate_password(owner["email"], PASSWORD) is None
+    assert auth_store.authenticate_password(foreign["email"], PASSWORD) is not None
