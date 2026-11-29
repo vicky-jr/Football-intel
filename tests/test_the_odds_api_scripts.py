@@ -1,5 +1,7 @@
 import asyncio
 
+import pytest
+
 from scripts.check_the_odds_api_access import inspect_access
 
 
@@ -151,9 +153,7 @@ def test_collector_enforces_credit_ceiling_and_unknown_quota_without_odds_call()
 
 
 def test_collector_refuses_past_date_because_free_route_has_no_historical_odds():
-    from datetime import datetime, timezone
     from scripts.collect_the_odds_api import run
 
-    yesterday = (datetime.now(timezone.utc).date()).replace(day=1)
-    with __import__("pytest").raises(ValueError, match="historical"):
+    with pytest.raises(ValueError, match="historical"):
         asyncio.run(run("soccer_epl", "2000-01-01"))
