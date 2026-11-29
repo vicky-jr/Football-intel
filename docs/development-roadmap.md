@@ -30,6 +30,7 @@
 ## Next build priorities
 
 ### 1. Verified live data
+- [x] Implement a quota-aware The Odds API v4 international adapter. It uses the free sports catalogue, preserves event/bookmaker/featured-market/outcome observations, estimates credits as requested markets × regions, requires explicit quota consent and a per-run cap, and blocks execution when the remaining-credit header is unavailable. No key or live collection is configured; Nigeria and free historical odds are not supported.
 - [x] Add a read-only browser data-connections panel and local integration-status API.
   It reports only secret presence, persisted scan history and local health; it makes
   no external checks and does not infer entitlement, commercial rights or coverage.
