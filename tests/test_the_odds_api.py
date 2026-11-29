@@ -69,7 +69,7 @@ def test_the_odds_api_catalogue_and_odds_response_preserve_bookmakers_markets_an
         assert "the-odds-test-key" not in str(request.url)
         params = parse_qs(request.url.query.decode())
         if request.url.path == "/v4/sports/":
-            assert params["all"] == ["true"]
+            assert "all" not in params
             return httpx.Response(
                 200,
                 headers={"x-requests-remaining": "497", "x-requests-used": "3", "x-requests-last": "0"},
@@ -194,7 +194,7 @@ def test_the_odds_api_catalogue_is_free_and_does_not_include_odds_requests():
     assert metadata["requests_remaining"] == 500
     assert metadata["requests_last"] == 0
     assert len(calls) == 1
-    assert calls[0].url.path == "/v4/sports"
+    assert calls[0].url.path == "/v4/sports/"
 
 
 def test_the_odds_api_rejects_missing_keys_unsafe_sport_keys_and_invalid_scope(monkeypatch):
@@ -209,7 +209,7 @@ def test_the_odds_api_rejects_missing_keys_unsafe_sport_keys_and_invalid_scope(m
         "https://user:password@api.the-odds-api.com",
         "https://api.the-odds-api.com/alternate-root",
     ):
-        with pytest.raises(ValueError, match="official api.the-odds-api.com host"):
+        with pytest.raises(ValueError, match="exactly https://api.the-odds-api.com"):
             TheOddsAPIClient(api_key="must-not-be-sent", base_url=unsafe_base)
 
     client = TheOddsAPIClient(
