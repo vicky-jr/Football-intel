@@ -190,6 +190,20 @@ def integration_status():
                 "then run the access check."
             ),
         },
+        {
+            "provider_id": "the-odds-api-v4",
+            "display_name": "The Odds API v4",
+            "region": "international_regions_only",
+            "package": "featured_current_odds",
+            "credential_configured": bool(os.getenv("THE_ODDS_API_KEY")),
+            "secret_name": "THE_ODDS_API_KEY",
+            "next_step": (
+                "Add THE_ODDS_API_KEY as a server-side secret, run the free sports "
+                "catalogue check, then explicitly quote the per-run credit estimate. "
+                "The public regions do not include Nigeria; only use this as a "
+                "supplementary international source."
+            ),
+        },
     ]
 
     all_scans = market_store.scan_history(limit=500)
