@@ -478,13 +478,18 @@ def test_signed_in_user_can_review_and_revoke_another_session_in_browser(footbal
             _json_response(route, {"count": 0, "bookmakers": []})
             return
         if path == "/api/v1/auth/data-export" and request.method == "GET":
-            _json_response(route, {
-                "format": "football-intel-account-export",
-                "format_version": 1,
-                "account": {"email": "analyst@example.test"},
-                "data": {},
-                "not_included": {"passwords_and_password_hashes": "never exported"},
-            })
+            route.fulfill(
+                status=200,
+                content_type="application/json",
+                headers={"Content-Disposition": 'attachment; filename="football-intel-account-export.json"'},
+                body=json.dumps({
+                    "format": "football-intel-account-export",
+                    "format_version": 1,
+                    "account": {"email": "analyst@example.test"},
+                    "data": {},
+                    "not_included": {"passwords_and_password_hashes": "never exported"},
+                }),
+            )
             return
         if path == "/api/v1/auth/account" and request.method == "DELETE":
             captured["account_delete_request"] = request.post_data_json
