@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const state = { drafts: [], unresolved: [], slip: [], submission: null, lastResolution: null, busy: false };
+  const state = { drafts: [], unresolved: [], slip: [], submission: null, busy: false };
   let reviewSaveQueue = Promise.resolve();
   const $ = (id) => document.getElementById(id);
   const notice = $("notice");
@@ -126,7 +126,6 @@
     state.unresolved = [];
     state.slip = [];
     state.submission = null;
-    state.lastResolution = null;
     resolutionResult.hidden = true;
     renderDrafts();
     renderSlip();
@@ -381,8 +380,6 @@
           user_confirmed: leg.user_confirmed
         }))
       });
-      state.lastResolution = result;
-      await persistReviewProgress();
       resolutionResult.hidden = false;
       resolutionResult.replaceChildren();
       resolutionResult.append(node("h3", "", "Slip resolution: " + result.status));
@@ -430,7 +427,6 @@
       drafts: state.drafts.map(draft => ({ ...draft, searching: false })),
       unresolved_lines: state.unresolved || [],
       slip: state.slip,
-      ...(state.lastResolution ? { last_resolution: state.lastResolution } : {})
     };
     reviewSaveQueue = reviewSaveQueue.catch(() => {}).then(() =>
       requestJSON(
@@ -524,7 +520,6 @@
       state.slip = Array.isArray(saved.slip)
         ? saved.slip.map(leg => ({ ...leg, user_confirmed: false }))
         : [];
-      state.lastResolution = null;
       $("source-text").value = source.extracted_text || "";
       const modeInput = document.querySelector('input[name="mode"][value="' + mode + '"]');
       if (modeInput) modeInput.checked = true;
@@ -539,22 +534,23 @@
         state.unresolved = parsed.unresolved_lines || [];
       }
 
-      draftsList.replaceChildren();
-      $("drafts-empty").hidden = state.drafts.length > 0 || state.unresolved.length > 0;
+      renderDrafts();
       if (mode === "ai_predictions") {
+        $("drafts-empty").hidden = true;
         const card = node("article", "draft-card");
         card.append(node("h3", "", "AI prediction intake"));
         card.append(node("p", "subtext", "This saved record contains source material only. Evidence-backed AI predictions are not deployed yet."));
         draftsList.append(card);
       }
-      renderDrafts();
       renderSlip();
       resolutionResult.hidden = true;
       $("history-detail").hidden = true;
-      await persistReviewProgress();
+      const savedProgress = await persistReviewProgress();
       setNotice(
-        "Saved review restored. Please recheck the latest fixture data and confirm every slip leg again before continuing.",
-        "success"
+        savedProgress
+          ? "Saved review restored. Please recheck the latest fixture data and confirm every slip leg again before continuing."
+          : "Saved review restored in this session, but the latest review state could not be saved. Check your connection before continuing.",
+        savedProgress ? "success" : "error"
       );
     } catch (error) {
       setNotice(error.message || "Could not resume this saved review.", "error");
