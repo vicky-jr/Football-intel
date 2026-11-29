@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const state = { drafts: [], unresolved: [], slip: [], submission: null, busy: false, canonicalLegs: null, bookmakers: [], portabilityResult: null };
+  const state = { drafts: [], unresolved: [], slip: [], submission: null, busy: false, canonicalLegs: null, bookmakers: [], portabilityResult: null, activeSessions: [] };
   let reviewSaveQueue = Promise.resolve();
   const $ = (id) => document.getElementById(id);
   const notice = $("notice");
@@ -48,11 +48,16 @@
     document.body.classList.toggle("authenticated", !!signedInUser);
     $("auth-session-bar").hidden = !signedInUser;
     $("submission-history-section").hidden = !signedInUser;
-    if (signedInUser) {
-      $("auth-user-label").textContent = "Signed in as " + signedInUser.email;
-    } else {
+    if (!signedInUser) {
+      state.activeSessions = [];
+      $("session-management-panel").hidden = true;
+      $("auth-manage-sessions").setAttribute("aria-expanded", "false");
+      $("session-list").replaceChildren();
+      $("session-management-status").textContent = "";
       $("history-list").replaceChildren();
       $("history-detail").hidden = true;
+    } else {
+      $("auth-user-label").textContent = "Signed in as " + signedInUser.email;
     }
   }
 
@@ -1037,6 +1042,76 @@
     }
   }
 
+  async function getJSON(path) {
+    const response = await fetch(path, {
+      method: "GET",
+      credentials: "same-origin",
+      headers: authHeaders()
+    });
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const detail = typeof body.detail === "string" ? body.detail : JSON.stringify(body.detail || body);
+      throw new Error(detail || ("Request failed (" + response.status + ")"));
+    }
+    return body;
+  }
+
+  function formatSessionDate(value) {
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? "Unknown" : date.toLocaleString();
+  }
+
+  function renderActiveSessions() {
+    const list = $("session-list");
+    list.replaceChildren();
+    if (!state.activeSessions.length) {
+      list.append(node("p", "helper", "No active sessions were returned for this account."));
+      return;
+    }
+    state.activeSessions.forEach(session => {
+      const card = node("article", "session-card");
+      const details = node("div", "session-details");
+      const heading = node("div", "session-heading");
+      heading.append(node("strong", "", session.is_current ? "This device" : "Other active session"));
+      if (session.is_current) heading.append(node("span", "meta-chip", "Current session"));
+      details.append(heading);
+      details.append(node("p", "", "Signed in: " + formatSessionDate(session.created_at)));
+      details.append(node("p", "", "Expires: " + formatSessionDate(session.expires_at)));
+      card.append(details);
+      if (!session.is_current) {
+        const revoke = node("button", "remove-button", "Revoke session");
+        revoke.type = "button";
+        revoke.addEventListener("click", async () => {
+          revoke.disabled = true;
+          try {
+            await requestJSON("/api/v1/auth/sessions/" + encodeURIComponent(session.session_id) + "/revoke", {});
+            await loadActiveSessions();
+            setNotice("The selected session has been revoked.", "success");
+          } catch (error) {
+            revoke.disabled = false;
+            $("session-management-status").textContent = error.message || "Could not revoke that session.";
+          }
+        });
+        card.append(revoke);
+      }
+      list.append(card);
+    });
+  }
+
+  async function loadActiveSessions() {
+    if (!signedInUser) return;
+    $("session-management-status").textContent = "Loading active sessions…";
+    try {
+      const body = await getJSON("/api/v1/auth/sessions");
+      state.activeSessions = Array.isArray(body.sessions) ? body.sessions : [];
+      $("session-management-status").textContent =
+        state.activeSessions.length + " active session(s). The current session cannot be revoked here; use Sign out to end it.";
+      renderActiveSessions();
+    } catch (error) {
+      $("session-management-status").textContent = error.message || "Could not load active sessions.";
+    }
+  }
+
   async function refreshAccount() {
     try {
       const configResponse = await fetch("/api/v1/auth/config", { credentials: "same-origin" });
@@ -1052,6 +1127,7 @@
         signedInUser = body.user;
         setAuthGate(false);
         await refreshSubmissionHistory();
+        await loadActiveSessions();
       } else {
         signedInUser = null;
         setAuthGate(true);
@@ -1082,6 +1158,7 @@
       signedInUser = body.user;
       setAuthGate(false);
       await refreshSubmissionHistory();
+      await loadActiveSessions();
       $("auth-password").value = "";
       setNotice(action === "register" ? "Account created. Your private workspace is ready." : "Signed in successfully.", "success");
     } catch (error) {
@@ -1094,6 +1171,12 @@
     submitAuth("login");
   });
   $("auth-register").addEventListener("click", () => submitAuth("register"));
+  $("auth-manage-sessions").addEventListener("click", async () => {
+    const panel = $("session-management-panel");
+    panel.hidden = !panel.hidden;
+    $("auth-manage-sessions").setAttribute("aria-expanded", String(!panel.hidden));
+    if (!panel.hidden) await loadActiveSessions();
+  });
   $("auth-logout").addEventListener("click", async () => {
     try {
       await requestJSON("/api/v1/auth/logout", {});

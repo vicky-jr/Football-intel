@@ -342,3 +342,101 @@ def test_user_can_review_a_slip_and_compare_destination_offers_in_browser(footba
             )
         finally:
             browser.close()
+
+
+
+def test_signed_in_user_can_review_and_revoke_another_session_in_browser(football_intel_url):
+    """The account panel exposes session metadata, never tokens, and revokes only another device."""
+    captured = {"session_reads": 0, "revoked": False}
+
+    def account_api(route):
+        request = route.request
+        path = urlparse(request.url).path
+        if path == "/api/v1/auth/config" and request.method == "GET":
+            _json_response(route, {
+                "authentication_required": True,
+                "registration_enabled": False,
+                "session_hours": 12,
+                "password_minimum_length": 12,
+            })
+            return
+        if path == "/api/v1/auth/me" and request.method == "GET":
+            _json_response(route, {
+                "authenticated": True,
+                "user": {
+                    "user_id": "user-e2e",
+                    "email": "analyst@example.test",
+                    "display_name": "Analyst",
+                    "created_at": "2026-11-01T09:00:00+00:00",
+                },
+            })
+            return
+        if path == "/api/v1/bet-slips/submissions/history" and request.method == "GET":
+            _json_response(route, {
+                "retention_days": 90,
+                "max_saved_per_account": 200,
+                "submissions": [],
+            })
+            return
+        if path == "/api/v1/auth/sessions" and request.method == "GET":
+            captured["session_reads"] += 1
+            sessions = [{
+                "session_id": "current-session-id",
+                "created_at": "2026-11-29T07:00:00+00:00",
+                "expires_at": "2026-11-29T19:00:00+00:00",
+                "is_current": True,
+            }]
+            if not captured["revoked"]:
+                sessions.append({
+                    "session_id": "other-session-id",
+                    "created_at": "2026-11-28T18:00:00+00:00",
+                    "expires_at": "2026-11-29T06:00:00+00:00",
+                    "is_current": False,
+                })
+            _json_response(route, {"sessions": sessions, "active_count": len(sessions)})
+            return
+        if path == "/api/v1/auth/sessions/other-session-id/revoke" and request.method == "POST":
+            captured["csrf_header"] = request.headers.get("x-csrf-token")
+            captured["revoked"] = True
+            _json_response(route, {"status": "session_revoked", "session_id": "other-session-id"})
+            return
+        route.fulfill(
+            status=404,
+            content_type="application/json",
+            body=json.dumps({"detail": f"Unexpected API request: {request.method} {path}"}),
+        )
+
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        context = browser.new_context()
+        context.add_cookies([{
+            "name": "fi_csrf",
+            "value": "browser-e2e-csrf-token",
+            "url": football_intel_url,
+        }])
+        page = context.new_page()
+        page.route("**/api/v1/**", account_api)
+        try:
+            page.goto(f"{football_intel_url}/app", wait_until="networkidle")
+            expect(page.locator("#auth-gate")).to_be_hidden()
+            expect(page.locator("#auth-session-bar")).to_be_visible()
+            expect(page.locator("#auth-user-label")).to_contain_text("analyst@example.test")
+
+            page.get_by_role("button", name="Manage sessions").click()
+            expect(page.locator("#session-management-panel")).to_be_visible()
+            expect(page.locator("#session-list")).to_contain_text("This device")
+            expect(page.locator("#session-list")).to_contain_text("Other active session")
+            expect(page.get_by_role("button", name="Revoke session")).to_be_visible()
+
+            page.get_by_role("button", name="Revoke session").click()
+            expect(page.locator("#session-management-status")).to_contain_text("1 active session")
+            expect(page.locator("#session-list")).to_contain_text("This device")
+            expect(page.locator("#session-list")).not_to_contain_text("Other active session")
+            expect(page.get_by_role("button", name="Revoke session")).to_have_count(0)
+
+            assert captured["revoked"] is True
+            assert captured["csrf_header"] == "browser-e2e-csrf-token"
+            assert captured["session_reads"] >= 2
+            assert "browser-e2e-csrf-token" not in page.locator("body").inner_text()
+        finally:
+            browser.close()

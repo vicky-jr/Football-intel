@@ -56,8 +56,22 @@
     </section>
     <div id="auth-session-bar" class="auth-session-bar" hidden>
       <span id="auth-user-label"></span>
-      <button id="auth-logout" class="small-button" type="button">Sign out</button>
+      <div class="auth-session-actions">
+        <button id="auth-manage-sessions" class="small-button" type="button" aria-expanded="false" aria-controls="session-management-panel">Manage sessions</button>
+        <button id="auth-logout" class="small-button" type="button">Sign out</button>
+      </div>
     </div>
+    <section id="session-management-panel" class="panel sessions-panel" hidden aria-labelledby="session-management-title">
+      <div class="section-heading">
+        <span class="step">SEC</span>
+        <div>
+          <h2 id="session-management-title">Active sign-in sessions</h2>
+          <p>Review active sessions for your account and revoke access from another device. Session tokens are never displayed.</p>
+        </div>
+      </div>
+      <p id="session-management-status" class="helper" role="status" aria-live="polite"></p>
+      <div id="session-list" class="session-list"></div>
+    </section>
 
     <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
 

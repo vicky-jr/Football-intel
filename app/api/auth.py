@@ -131,6 +131,37 @@ def current_account(request: Request):
     return {"authenticated": True, "user": user}
 
 
+@router.get("/sessions")
+def active_sessions(request: Request):
+    """List active sessions belonging to the authenticated account only."""
+    user = getattr(request.state, "user", None)
+    session = getattr(request.state, "auth_session", None)
+    if not user or not session:
+        raise HTTPException(status_code=401, detail="authentication_required")
+    sessions = auth_store.list_active_sessions(
+        user["user_id"],
+        current_session_id=session["session_id"],
+    )
+    return {"sessions": sessions, "active_count": len(sessions)}
+
+
+@router.post("/sessions/{session_id}/revoke")
+def revoke_other_session(session_id: str, request: Request):
+    """Revoke another active session owned by the current account."""
+    user = getattr(request.state, "user", None)
+    current_session = getattr(request.state, "auth_session", None)
+    if not user or not current_session:
+        raise HTTPException(status_code=401, detail="authentication_required")
+    if session_id == current_session["session_id"]:
+        raise HTTPException(
+            status_code=409,
+            detail="use_sign_out_to_end_the_current_session",
+        )
+    if not auth_store.revoke_session_by_id(user["user_id"], session_id):
+        raise HTTPException(status_code=404, detail="active_session_not_found")
+    return {"status": "session_revoked", "session_id": session_id}
+
+
 @router.post("/logout")
 def logout_account(request: Request, response: Response):
     token = request.cookies.get(SESSION_COOKIE_NAME)

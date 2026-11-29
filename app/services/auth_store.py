@@ -312,6 +312,55 @@ class AuthStore:
         supplied_hash = self._token_hash(cookie_token)
         return hmac.compare_digest(supplied_hash, str(session["csrf_hash"]))
 
+    def list_active_sessions(
+        self,
+        user_id: str,
+        *,
+        current_session_id: str | None = None,
+        now: datetime | None = None,
+    ) -> list[dict[str, Any]]:
+        """List active sessions for one account without exposing token material."""
+        current = now or datetime.now(timezone.utc)
+        with self._connection() as db:
+            rows = db.execute(
+                """
+                SELECT session_id, created_at, expires_at
+                FROM auth_sessions
+                WHERE user_id = ? AND revoked_at IS NULL AND expires_at > ?
+                ORDER BY created_at DESC
+                """,
+                (user_id, current.isoformat()),
+            ).fetchall()
+        return [
+            {
+                "session_id": row["session_id"],
+                "created_at": row["created_at"],
+                "expires_at": row["expires_at"],
+                "is_current": row["session_id"] == current_session_id,
+            }
+            for row in rows
+        ]
+
+    def revoke_session_by_id(self, user_id: str, session_id: str) -> bool:
+        """Revoke one active session only when it belongs to the supplied account."""
+        if not isinstance(user_id, str) or not user_id or not isinstance(session_id, str) or not session_id:
+            return False
+        with self._connection() as db:
+            cursor = db.execute(
+                """
+                UPDATE auth_sessions SET revoked_at = ?
+                WHERE user_id = ? AND session_id = ?
+                  AND revoked_at IS NULL AND expires_at > ?
+                """,
+                (
+                    datetime.now(timezone.utc).isoformat(),
+                    user_id,
+                    session_id,
+                    datetime.now(timezone.utc).isoformat(),
+                ),
+            )
+        return cursor.rowcount > 0
+
     def revoke_session(self, session_token: str | None) -> bool:
         if not isinstance(session_token, str) or not session_token:
             return False
