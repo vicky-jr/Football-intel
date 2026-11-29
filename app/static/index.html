@@ -7,6 +7,7 @@
   <title>Football Intel — Slip Review</title>
   <link rel="stylesheet" href="/static/styles.css">
   <script src="/static/app.js" defer></script>
+  <script src="/static/ai-research.js" defer></script>
 </head>
 <body>
   <header class="topbar">
@@ -17,6 +18,7 @@
     <nav aria-label="Main navigation">
       <a class="active" href="/app">Slip review</a>
       <a href="#connections-section">Data connections</a>
+      <a href="#ai-research-section">AI research</a>
       <a href="/docs">API reference</a>
     </nav>
   </header>
@@ -113,6 +115,76 @@
         <p class="helper">Loading bookmaker directory…</p>
       </div>
       <p class="connections-disclaimer">A directory entry or configured API key is not proof of live access, regional availability, licence or complete market coverage. This panel only reads local configuration and stored observations; it does not contact providers or spend feed tokens.</p>
+    </section>
+
+    <section id="ai-research-section" class="panel ai-research-panel" aria-labelledby="ai-research-title">
+      <div class="section-heading">
+        <span class="step">AI</span>
+        <div>
+          <h2 id="ai-research-title">AI Research Council</h2>
+          <p>Run independent evidence reviews, challenge assumptions and inspect disagreements. This is a research reviewer, not an automatic betting-pick generator.</p>
+        </div>
+      </div>
+      <div id="ai-research-auth-gate" class="ai-research-auth-gate">
+        <p id="ai-research-auth-status" class="helper" role="status" aria-live="polite">Sign in to use the account-scoped AI research API.</p>
+        <button id="ai-research-signin-button" class="small-button" type="button">Sign in to use AI research</button>
+      </div>
+      <div id="ai-research-workbench" hidden>
+        <div class="ai-provider-heading">
+          <div>
+            <h3>Available reviewers</h3>
+            <p id="ai-provider-status" class="helper" role="status" aria-live="polite">Checking server-side provider configuration…</p>
+          </div>
+          <button id="ai-refresh-providers-button" class="small-button" type="button">Refresh providers</button>
+        </div>
+        <div id="ai-provider-grid" class="ai-provider-grid"></div>
+        <div class="ai-council-note">Ollama runs on the Football Intel server machine, not on this phone. Cloud reviewers stay off unless selected and separately authorised below. A configured provider is not necessarily available until its status says ready.</div>
+
+        <div class="ai-review-form">
+          <div class="ai-form-grid">
+            <div>
+              <label class="field-label" for="ai-review-task">Review task</label>
+              <select id="ai-review-task" class="control">
+                <option value="general_review">General evidence review</option>
+                <option value="event_analysis">Sports event analysis</option>
+                <option value="market_analysis">Bookmaker market analysis</option>
+                <option value="risk_review">Risk and ticket review</option>
+                <option value="quantitative_audit">Quantitative and settlement audit</option>
+              </select>
+            </div>
+            <div>
+              <label class="field-label" for="ai-review-question">Research question</label>
+              <textarea id="ai-review-question" class="control ai-question-input" rows="3" maxlength="2000" placeholder="What should the independent reviewers challenge or verify?"></textarea>
+            </div>
+          </div>
+          <div class="ai-list-heading">
+            <div>
+              <h3>Evidence packet</h3>
+              <p class="helper">Add source IDs, labels and the exact evidence text. Up to 20 items; evidence is treated as untrusted data, not instructions.</p>
+            </div>
+            <button id="ai-add-evidence-button" class="small-button" type="button">Add evidence</button>
+          </div>
+          <div id="ai-evidence-list" class="ai-evidence-list"></div>
+
+          <div class="ai-list-heading">
+            <div>
+              <h3>Manual independent reviews</h3>
+              <p class="helper">Paste opinions from free web interfaces such as Claude, Grok, Mistral or Perplexity. Up to five reviews.</p>
+            </div>
+            <button id="ai-add-manual-review-button" class="small-button" type="button">Add pasted review</button>
+          </div>
+          <div id="ai-manual-reviews-list" class="ai-manual-reviews-list"></div>
+
+          <label class="ai-consent-row">
+            <input id="ai-external-consent" type="checkbox">
+            <span><strong>Allow external processing for selected cloud reviewers</strong><small>This authorises sending the evidence packet to the selected cloud providers. Do not include passwords, personal account information or sensitive data. Google Gemini's free tier may use submitted content to improve Google products. This consent applies only to this review request.</small></span>
+          </label>
+          <button id="ai-run-review-button" class="primary-button" type="button">Run independent reviews</button>
+          <p id="ai-review-status" class="helper" role="status" aria-live="polite">Review packets are not saved by this endpoint. Running a review contacts only the providers you explicitly select and that are currently ready.</p>
+        </div>
+        <div id="ai-review-results" class="ai-review-results" aria-live="polite"></div>
+        <p class="ai-council-disclaimer">Reviewer agreement is not a calibrated probability or a recommendation. Football Intel does not average model opinions into a betting edge. Deterministic evidence, market settlement rules, backtests and prospective results remain authoritative.</p>
+      </div>
     </section>
 
     <section class="workspace-grid">

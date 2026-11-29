@@ -172,7 +172,9 @@ Example request:
 
 Cloud providers are not sent the packet unless `allow_external_processing` is explicitly `true`. Local Ollama may run without cloud consent when enabled and selected. Requests and returned reviews are not persisted by this API. The system gives reviewers different roles (evidence reviewer, challenger, quantitative/settlement auditor), but does not average their opinions or treat model agreement as a true probability or a betting recommendation. Deterministic evidence, market settlement rules and prospective model backtests remain authoritative.
 
-This is the API foundation, not yet a browser-based research console. No provider is connected automatically until the server operator configures it.
+The browser workspace includes an authenticated **AI Research Council** panel. It shows configured reviewer routes, lets an analyst prepare a bounded evidence packet, select ready local/cloud reviewers, paste manual reviews from free consumer sites, and compare each review independently. External/cloud evidence processing requires an explicit per-request consent checkbox. The panel displays abstentions, evidence IDs, concerns, missing information, calculation checks, probability-claim caveats and skipped-provider reasons. Review packets and results are not saved by this API. A local development account can be used for the AI research panel without forcing sign-in for the rest of the local workspace; production continues to require authenticated sessions.
+
+No provider is connected automatically until the server operator configures it. The panel does not generate betting picks, average model opinions into probabilities, or establish that a model has a predictive edge.
 
 ## Browser workspace
 

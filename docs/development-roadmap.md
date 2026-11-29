@@ -69,7 +69,7 @@
 
 ### 4. Models and AI research
 - [x] Add an opt-in, provider-neutral AI Research Council API with independent reviewer roles, free-only OpenRouter routing, operator-confirmed Gemini free-tier access, optional local Ollama and manually supplied external reviews. Cloud processing requires explicit per-request consent; review packets are not persisted and model agreement is not treated as a calibrated probability.
-- Build a browser research console for assembling evidence packets and comparing AI reviewer outputs.
+- [x] Build the authenticated browser research console for assembling evidence packets, selecting available reviewers, pasting manual opinions, giving per-request cloud consent and comparing independent AI outputs. Local development sign-in is optional for the rest of the workspace; the AI API remains account-scoped.
 - Create immutable point-in-time feature snapshots and a versioned model registry.
 - Build sport/market-specific baselines and walk-forward evaluation.
 - Add probability calibration, subgroup metrics, drift monitoring and independent review.
