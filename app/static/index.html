@@ -137,8 +137,44 @@
       <div id="resolution-result" class="resolution-result" hidden></div>
     </section>
 
+
+    <section id="portability-section" class="panel portability-panel" hidden aria-labelledby="portability-title">
+      <div class="section-heading">
+        <span class="step">04</span>
+        <div>
+          <h2 id="portability-title">Compare destination bookmaker offers</h2>
+          <p>Check the complete, verified canonical slip against stored observations for another bookmaker.</p>
+        </div>
+      </div>
+      <p class="portability-warning">Stored prices are historical observations, not guaranteed live quotes. This review does not generate a booking code, access a bookmaker account or place a bet.</p>
+      <div class="portability-controls">
+        <label class="portability-field" for="portability-source-bookmaker">
+          <span>Original bookmaker</span>
+          <select id="portability-source-bookmaker" class="control">
+            <option value="">Choose the bookmaker on your original slip</option>
+          </select>
+        </label>
+        <label class="portability-field" for="portability-destination-bookmaker">
+          <span>Destination bookmaker</span>
+          <select id="portability-destination-bookmaker" class="control">
+            <option value="">Choose where to compare the slip</option>
+          </select>
+        </label>
+        <label class="portability-field" for="portability-stake">
+          <span>Optional stake</span>
+          <input id="portability-stake" class="control" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="Leave blank to skip return calculation">
+        </label>
+      </div>
+      <p class="helper">Bookmaker directory status is shown beside each name. Destination matching requires verified bookmaker source links, event/market/selection mappings and comparable settlement rules.</p>
+      <div class="portability-actions">
+        <button id="portability-check-button" class="primary-button" type="button" disabled>Check destination offers</button>
+        <p id="portability-status" class="portability-status" role="status" aria-live="polite"></p>
+      </div>
+      <div id="portability-result" class="portability-result" aria-live="polite"></div>
+    </section>
+
     <section id="submission-history-section" class="panel history-panel" hidden>
-      <div class="section-heading"><span class="step">04</span><div><h2>My saved submissions</h2><p>Private to your account. Revisit extracted text and review progress, or delete records whenever you choose.</p></div></div>
+      <div class="section-heading"><span class="step">05</span><div><h2>My saved submissions</h2><p>Private to your account. Revisit extracted text and review progress, or delete records whenever you choose.</p></div></div>
       <div class="history-toolbar">
         <p id="history-retention-note" class="helper">Saved submissions expire automatically.</p>
         <button id="delete-all-history-button" class="small-button" type="button" hidden>Delete all history</button>
