@@ -71,7 +71,8 @@ def test_session_management_lists_current_session_and_revokes_only_owned_other_s
         }
     }
 
-    listing = client.get("/api/v1/auth/sessions", **current_context)
+    session_client = TestClient(app)
+    listing = session_client.get("/api/v1/auth/sessions", **current_context)
     assert listing.status_code == 200
     sessions = listing.json()["sessions"]
     assert listing.json()["active_count"] >= 2
@@ -81,21 +82,21 @@ def test_session_management_lists_current_session_and_revokes_only_owned_other_s
     first = next(item for item in sessions if item["session_id"] == auth_store.session_for_token(first_session["session_token"])["session_id"])
     assert first["is_current"] is False
 
-    current_revoke = client.post(
+    current_revoke = session_client.post(
         f"/api/v1/auth/sessions/{current['session_id']}/revoke",
         **current_context,
     )
     assert current_revoke.status_code == 409
 
     foreign_id = auth_store.session_for_token(foreign_session["session_token"])["session_id"]
-    foreign_revoke = client.post(
+    foreign_revoke = session_client.post(
         f"/api/v1/auth/sessions/{foreign_id}/revoke",
         **current_context,
     )
     assert foreign_revoke.status_code == 404
     assert auth_store.session_for_token(foreign_session["session_token"]) is not None
 
-    revoked = client.post(
+    revoked = session_client.post(
         f"/api/v1/auth/sessions/{first['session_id']}/revoke",
         **current_context,
     )
