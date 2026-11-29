@@ -202,6 +202,13 @@ def test_the_odds_api_rejects_missing_keys_unsafe_sport_keys_and_invalid_scope(m
     with pytest.raises(RuntimeError, match="THE_ODDS_API_KEY"):
         TheOddsAPIClient()
 
+    for unsafe_base in (
+        "http://api.the-odds-api.com",
+        "https://attacker.example",
+    ):
+        with pytest.raises(ValueError, match="official api.the-odds-api.com host"):
+            TheOddsAPIClient(api_key="must-not-be-sent", base_url=unsafe_base)
+
     client = TheOddsAPIClient(
         api_key="test-key",
         transport=httpx.MockTransport(lambda request: httpx.Response(200, json=[])),
