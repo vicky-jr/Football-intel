@@ -189,3 +189,59 @@ body.auth-required:not(.authenticated) .slip-panel { opacity: .28; pointer-event
   .correction-form { grid-template-columns: 1fr; }
   .correction-actions { grid-column: auto; }
 }
+
+
+/* Destination bookmaker offer review */
+.portability-panel { margin-top: 18px; }
+.portability-warning {
+  margin: -8px 0 18px;
+  padding: 11px 13px;
+  border: 1px solid #66502d;
+  border-radius: 9px;
+  background: #211b12;
+  color: #f4d29a;
+  font-size: 10px;
+  line-height: 1.55;
+}
+.portability-controls {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.portability-field { display: grid; gap: 7px; color: #cbd5e1; font-size: 10px; font-weight: 700; }
+.portability-field .control { min-width: 0; }
+.portability-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-top: 16px;
+}
+.portability-actions .portability-status { margin: 0; }
+.portability-status { color: var(--muted); font-size: 10px; line-height: 1.5; }
+.portability-status.error { color: #ffc2c2; }
+.portability-status.success { color: #b4eee5; }
+.portability-result { display: grid; gap: 12px; margin-top: 18px; }
+.portability-summary {
+  padding: 14px;
+  border: 1px solid #365a59;
+  border-radius: 12px;
+  background: #0c2024;
+}
+.portability-summary h3 { margin: 0 0 6px; font-size: 13px; }
+.portability-summary p { margin: 5px 0 0; color: #b7cecd; font-size: 10px; line-height: 1.55; }
+.portability-leg {
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #0d1726;
+}
+.portability-leg h4 { margin: 0 0 6px; font-size: 12px; }
+.portability-leg p { margin: 5px 0 0; color: var(--muted); font-size: 10px; line-height: 1.55; overflow-wrap: anywhere; }
+.portability-leg .meta-chip { display: inline-block; margin: 4px 5px 0 0; }
+.portability-blockers { margin: 8px 0 0; padding-left: 17px; color: #f1c3a0; font-size: 10px; line-height: 1.6; }
+.portability-status-chip { display: inline-block; margin-left: 6px; padding: 3px 7px; border-radius: 20px; background: #17263a; color: #cbd5e1; font-size: 9px; font-weight: 700; }
+@media (max-width: 720px) {
+  .portability-controls { grid-template-columns: 1fr; }
+  .portability-actions { align-items: stretch; flex-direction: column; }
+}
