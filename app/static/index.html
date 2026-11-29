@@ -62,6 +62,7 @@
       <div class="auth-session-actions">
         <button id="auth-manage-sessions" class="small-button" type="button" aria-expanded="false" aria-controls="session-management-panel">Manage sessions</button>
         <button id="auth-security-activity" class="small-button" type="button" aria-expanded="false" aria-controls="security-activity-panel">Security activity</button>
+        <button id="auth-manage-account-data" class="small-button" type="button" aria-expanded="false" aria-controls="account-data-panel">Account data</button>
         <button id="auth-logout" class="small-button" type="button">Sign out</button>
       </div>
     </div>
@@ -86,6 +87,40 @@
       </div>
       <p id="security-activity-status" class="helper" role="status" aria-live="polite"></p>
       <div id="security-activity-list" class="security-activity-list"></div>
+    </section>
+
+    <section id="account-data-panel" class="panel account-data-panel" hidden aria-labelledby="account-data-title">
+      <div class="section-heading">
+        <span class="step">DATA</span>
+        <div>
+          <h2 id="account-data-title">Account data portability and deletion</h2>
+          <p>Download your private Football Intel records or permanently delete your account and known account-owned records.</p>
+        </div>
+      </div>
+      <div class="account-export-row">
+        <div>
+          <strong>Download a copy of your data</strong>
+          <p class="helper">Creates a JSON export of your profile, saved slip submissions, analyst projects and notes, watchlists, risk-ledger records, alert rules/events and retained security activity. Passwords, session tokens and API keys are never included.</p>
+        </div>
+        <button id="account-export-data" class="primary-button" type="button">Download my data</button>
+      </div>
+      <p id="account-export-status" class="helper" role="status" aria-live="polite"></p>
+      <div class="account-delete-warning">
+        <div>
+          <strong>Permanent account deletion</strong>
+          <p>This removes your account and its known private records from this Football Intel database. It cannot be undone. Export your data first. Shared platform data and provider observations are not deleted. AI review packets are not saved by design.</p>
+        </div>
+        <button id="show-account-deletion" class="small-button" type="button" aria-expanded="false" aria-controls="account-deletion-panel">Show deletion options</button>
+      </div>
+      <div id="account-deletion-panel" class="account-deletion-panel" hidden>
+        <label class="field-label" for="account-delete-password">Current account password</label>
+        <input id="account-delete-password" class="control" type="password" maxlength="256" autocomplete="current-password" placeholder="Re-enter your password">
+        <label class="field-label" for="account-delete-confirmation">Type DELETE MY ACCOUNT to confirm</label>
+        <input id="account-delete-confirmation" class="control" type="text" maxlength="32" autocomplete="off" placeholder="DELETE MY ACCOUNT">
+        <button id="account-delete-submit" class="danger-button" type="button">Permanently delete my account</button>
+      </div>
+      <p id="account-delete-status" class="helper" role="status" aria-live="polite"></p>
+      <p class="account-data-scope-note">Export and deletion cover the currently implemented account-owned stores: submissions, analyst workspace, user-entered risk ledger, alert rules/history, and retained security activity. They do not remove shared market snapshots or global bookmaker/reference catalogues.</p>
     </section>
 
     <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
