@@ -40,8 +40,14 @@ class TheOddsAPIClient:
         if not isinstance(key, str) or not key.strip():
             raise RuntimeError("THE_ODDS_API_KEY is not configured")
         parsed_base = urlsplit(base_url)
-        if parsed_base.scheme != "https" or parsed_base.hostname != "api.the-odds-api.com":
-            raise ValueError("base_url must use HTTPS on the official api.the-odds-api.com host")
+        if (
+            parsed_base.scheme != "https"
+            or parsed_base.netloc != "api.the-odds-api.com"
+            or parsed_base.path not in {"", "/"}
+            or parsed_base.query
+            or parsed_base.fragment
+        ):
+            raise ValueError("base_url must be exactly https://api.the-odds-api.com")
         self.last_response_metadata: dict[str, Any] = {}
         self._client = httpx.AsyncClient(
             base_url=base_url.rstrip("/") + "/",
