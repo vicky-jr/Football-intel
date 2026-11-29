@@ -1,0 +1,344 @@
+"""Browser end-to-end coverage for the core slip-to-destination workflow.
+
+The real FastAPI application serves the page and static assets. External evidence
+endpoints are replaced with deterministic fixtures so the test is repeatable and
+does not imply that a live bookmaker feed is connected.
+"""
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+import socket
+import subprocess
+import sys
+import time
+from urllib.parse import urlparse
+
+import httpx
+import pytest
+from playwright.sync_api import expect, sync_playwright
+
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+@pytest.fixture
+def football_intel_url(tmp_path):
+    """Run an isolated local FastAPI process for the real browser application."""
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+
+    base_url = f"http://127.0.0.1:{port}"
+    env = os.environ.copy()
+    env["FOOTBALL_INTEL_ENV"] = "development"
+    env["FOOTBALL_INTEL_REQUIRE_AUTH"] = "false"
+    env["FOOTBALL_INTEL_DB_PATH"] = str(tmp_path / "browser-e2e.sqlite3")
+
+    process = subprocess.Popen(
+        [
+            sys.executable,
+            "-m",
+            "uvicorn",
+            "app.main:app",
+            "--host",
+            "127.0.0.1",
+            "--port",
+            str(port),
+            "--log-level",
+            "warning",
+        ],
+        cwd=ROOT,
+        env=env,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    try:
+        deadline = time.monotonic() + 25
+        while time.monotonic() < deadline:
+            if process.poll() is not None:
+                raise RuntimeError("Football Intel web process exited before becoming healthy")
+            try:
+                response = httpx.get(f"{base_url}/health", timeout=0.5)
+                if response.status_code == 200:
+                    break
+            except httpx.HTTPError:
+                time.sleep(0.15)
+        else:
+            raise RuntimeError("Football Intel web process did not become healthy")
+        yield base_url
+    finally:
+        process.terminate()
+        try:
+            process.wait(timeout=8)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait(timeout=5)
+
+
+def _json_response(route, payload, status=200):
+    route.fulfill(
+        status=status,
+        content_type="application/json",
+        body=json.dumps(payload),
+    )
+
+
+def test_user_can_review_a_slip_and_compare_destination_offers_in_browser(football_intel_url):
+    """Exercise intake, fixture matching, confirmation and stored portability in Chromium."""
+    captured = {}
+    canonical_leg = {
+        "canonical_event_id": "event-canonical-1",
+        "sport": "football",
+        "canonical_market_id": "match_result",
+        "selection_key": "home",
+        "market_period": "full_time",
+        "line": None,
+    }
+
+    def api_fixture(route):
+        request = route.request
+        path = urlparse(request.url).path
+        method = request.method
+
+        if path == "/api/v1/auth/config":
+            route.continue_()
+            return
+
+        if path == "/api/v1/bet-slips/submissions/text" and method == "POST":
+            captured["submission"] = request.post_data_json
+            _json_response(route, {
+                "submission_id": "submission-e2e-1",
+                "status": "intake_complete",
+                "workflow_mode": "my_selections",
+                "source_evidence": {
+                    "source_type": "text",
+                    "extracted_text": "Arsenal vs Chelsea | Match Result | Arsenal | 1.80 | 90min",
+                },
+            })
+            return
+
+        if path == "/api/v1/bet-slips/submissions/selection-drafts" and method == "POST":
+            _json_response(route, {
+                "status": "drafts_awaiting_confirmation",
+                "draft_count": 1,
+                "drafts": [{
+                    "draft_id": "draft-e2e-1",
+                    "source_line_number": 1,
+                    "raw_text": "Arsenal vs Chelsea | Match Result | Arsenal | 1.80 | 90min",
+                    "event_description": "Arsenal vs Chelsea",
+                    "market_description": "Match Result",
+                    "selection_description": "Arsenal",
+                    "odds_decimal": 1.8,
+                    "period_description": "90min",
+                    "status": "awaiting_user_confirmation",
+                    "unresolved_fields": [],
+                    "canonical_event_id": None,
+                    "canonical_market_id": None,
+                    "selection_key": None,
+                    "manual_correction": False,
+                }],
+                "unresolved_lines": [],
+            })
+            return
+
+        if path == "/api/v1/bet-slips/fixtures/search" and method == "POST":
+            captured["fixture_search"] = request.post_data_json
+            _json_response(route, {
+                "status": "candidates_found",
+                "candidate_count": 1,
+                "candidates": [{
+                    "match_score": 0.99,
+                    "status": "requires_user_confirmation",
+                    "event": {
+                        "name": "Arsenal vs Chelsea",
+                        "home": "Arsenal",
+                        "away": "Chelsea",
+                        "competition": "Premier League",
+                        "start_time": "2026-12-01T18:00:00+00:00",
+                        "provider": "fixture-feed",
+                        "source_event_id": "fixture-1",
+                    },
+                    "market_evidence": {
+                        "freshness": "fresh",
+                        "markets": [{
+                            "name": "Match Result",
+                            "period": "90min",
+                            "source_market_id": "market-1",
+                            "source_book_id": "sportybet-feed-id",
+                            "source_book_name": "SportyBet",
+                            "selections": [{
+                                "name": "Arsenal",
+                                "source_selection_id": "selection-home",
+                                "odds_decimal": 1.8,
+                            }],
+                        }],
+                    },
+                }],
+            })
+            return
+
+        if path == "/api/v1/bet-slips/fixtures/review-selection" and method == "POST":
+            captured["selection_review"] = request.post_data_json
+            _json_response(route, {
+                "status": "selection_review_ready",
+                "review_status": "awaiting_user_confirmation",
+                "selection": {
+                    "provider_id": "fixture-feed",
+                    "source_event_id": "fixture-1",
+                    "source_market_id": "market-1",
+                    "source_selection_id": "selection-home",
+                    "source_book_id": "sportybet-feed-id",
+                    "source_book_name": "SportyBet",
+                    "market_name": "Match Result",
+                    "market_period": "90min",
+                    "market_line": None,
+                    "market_status": "open",
+                    "selection_name": "Arsenal",
+                    "odds_decimal": 1.8,
+                    "snapshot_captured_at": "2026-11-29T07:00:00+00:00",
+                    "snapshot_freshness": "fresh",
+                    "selectable_for_next_step": True,
+                },
+                "next_step": "Confirm this exact selection.",
+            })
+            return
+
+        if path == "/api/v1/bet-slips/fixtures/confirm-selections" and method == "POST":
+            captured["confirmation"] = request.post_data_json
+            _json_response(route, {
+                "status": "ready_for_destination_offer_check",
+                "canonical_legs": [canonical_leg],
+                "next_step": "Run the stored destination-offer check.",
+                "booking_code_generation": {"status": "not_available"},
+                "bet_placement": "not_supported",
+            })
+            return
+
+        if path == "/api/v1/bookmakers" and method == "GET":
+            _json_response(route, {
+                "count": 3,
+                "bookmakers": [
+                    {
+                        "operator_id": "sportybet",
+                        "display_name": "SportyBet",
+                        "aliases": ["sportybet"],
+                        "integration_status": "connected",
+                        "verification_status": "verified",
+                    },
+                    {
+                        "operator_id": "bet9ja",
+                        "display_name": "Bet9ja",
+                        "aliases": [],
+                        "integration_status": "connected",
+                        "verification_status": "verified",
+                    },
+                    {
+                        "operator_id": "betway",
+                        "display_name": "Betway",
+                        "aliases": [],
+                        "integration_status": "not_connected",
+                        "verification_status": "not_verified",
+                    },
+                ],
+                "coverage_note": "Test fixture directory.",
+            })
+            return
+
+        if path == "/api/v1/bet-slips/portability-check-stored" and method == "POST":
+            captured["portability"] = request.post_data_json
+            _json_response(route, {
+                "source_bookmaker_id": "sportybet",
+                "destination_bookmaker_id": "bet9ja",
+                "status": "mapped_pending_booking",
+                "source_leg_count": 1,
+                "mapped_leg_count": 1,
+                "unmapped_or_blocked_leg_count": 0,
+                "legs": [{
+                    "leg_number": 1,
+                    "source_leg": canonical_leg,
+                    "status": "mapped",
+                    "blockers": [],
+                    "destination_offer": {
+                        "bookmaker_id": "bet9ja",
+                        "destination_market_id": "destination-market-1",
+                        "destination_selection_id": "destination-home",
+                        "odds_decimal": 1.85,
+                        "captured_at": "2026-11-29T07:02:00+00:00",
+                        "settlement_profile_id": "bet9ja-match-result-v1",
+                        "evidence": {
+                            "settlement_comparison": {"comparable": True},
+                        },
+                    },
+                }],
+                "destination_combined_decimal_odds": 1.85,
+                "stake": 100,
+                "potential_return": 185,
+                "booking_code_generation": {
+                    "status": "not_available",
+                    "destination_booking_code": None,
+                },
+                "verification_note": (
+                    "Stored prices are historical observations, not guaranteed live quotes."
+                ),
+            })
+            return
+
+        route.fulfill(
+            status=404,
+            content_type="application/json",
+            body=json.dumps({"detail": f"Unexpected API request: {method} {path}"}),
+        )
+
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        page = browser.new_page()
+        page.route("**/api/v1/**", api_fixture)
+        try:
+            page.goto(f"{football_intel_url}/app", wait_until="networkidle")
+            expect(page.locator("#auth-gate")).to_be_hidden()
+
+            page.locator("#source-text").fill(
+                "Arsenal vs Chelsea | Match Result | Arsenal | 1.80 | 90min"
+            )
+            page.get_by_role("button", name="Read and prepare selections").click()
+            expect(page.get_by_role("heading", name="Arsenal vs Chelsea")).to_be_visible()
+
+            page.get_by_role("button", name="Find fixture and markets").click()
+            expect(page.get_by_role("heading", name="Match Result")).to_be_visible()
+            page.get_by_role("button", name="Review + add").click()
+            expect(page.locator("#slip-list")).to_contain_text("SportyBet")
+
+            page.locator("#slip-list input[type='checkbox']").check()
+            page.get_by_role("button", name="Confirm complete slip").click()
+            expect(page.locator("#portability-section")).to_be_visible()
+            expect(page.locator("#portability-source-bookmaker")).to_have_value("sportybet")
+
+            page.locator("#portability-destination-bookmaker").select_option("bet9ja")
+            page.locator("#portability-stake").fill("100")
+            page.get_by_role("button", name="Check destination offers").click()
+
+            expect(page.locator(".portability-summary")).to_contain_text("mapped pending booking")
+            expect(page.locator("#portability-result")).to_contain_text("Observed decimal price: 1.85")
+            expect(page.locator("#portability-result")).to_contain_text("Combined destination odds (stored observation): 1.850")
+            expect(page.locator("#portability-result")).to_contain_text("Illustrative potential return on the entered stake: 185.00")
+            expect(page.locator("#portability-result")).to_contain_text("No booking code is generated and no bet is placed.")
+
+            assert captured["submission"]["text"].startswith("Arsenal vs Chelsea")
+            assert captured["fixture_search"]["event_description"] == "Arsenal vs Chelsea"
+            assert captured["selection_review"]["source_book_id"] == "sportybet-feed-id"
+            assert captured["confirmation"]["selections"][0]["user_confirmed"] is True
+            assert captured["portability"]["source_bookmaker_id"] == "sportybet"
+            assert captured["portability"]["destination_bookmaker_id"] == "bet9ja"
+            assert captured["portability"]["source_legs"] == [canonical_leg]
+            assert captured["portability"]["stake"] == 100
+
+            # A changed destination must clear the old comparison result.
+            page.locator("#portability-destination-bookmaker").select_option("betway")
+            expect(page.locator("#portability-result")).to_be_empty()
+            expect(page.locator("#portability-status")).to_contain_text(
+                "Bookmaker choice changed"
+            )
+        finally:
+            browser.close()
