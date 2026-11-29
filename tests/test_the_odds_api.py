@@ -68,7 +68,7 @@ def test_the_odds_api_catalogue_and_odds_response_preserve_bookmakers_markets_an
         assert request.headers["x-api-key"] == "the-odds-test-key"
         assert "the-odds-test-key" not in str(request.url)
         params = parse_qs(request.url.query.decode())
-        if request.url.path == "/v4/sports":
+        if request.url.path == "/v4/sports/":
             assert params["all"] == ["true"]
             return httpx.Response(
                 200,
@@ -92,7 +92,7 @@ def test_the_odds_api_catalogue_and_odds_response_preserve_bookmakers_markets_an
                 ],
                 request=request,
             )
-        if request.url.path == "/v4/sports/soccer_epl/odds":
+        if request.url.path == "/v4/sports/soccer_epl/odds/":
             assert params["regions"] == ["eu,uk"]
             assert params["markets"] == ["h2h,spreads"]
             assert params["oddsFormat"] == ["decimal"]
@@ -100,6 +100,7 @@ def test_the_odds_api_catalogue_and_odds_response_preserve_bookmakers_markets_an
             assert params["commenceTimeFrom"] == ["2026-12-01T00:00:00Z"]
             assert params["commenceTimeTo"] == ["2026-12-01T23:59:59Z"]
             assert params["includeSids"] == ["true"]
+            assert params["includeBetLimits"] == ["true"]
             return httpx.Response(
                 200,
                 headers={"x-requests-remaining": "493", "x-requests-used": "7", "x-requests-last": "4"},
@@ -161,8 +162,8 @@ def test_the_odds_api_catalogue_and_odds_response_preserve_bookmakers_markets_an
     assert [item.raw["point"] for item in spreads.selections] == [-0.5, 0.5]
     assert spreads.raw["market"]["key"] == "spreads"
     assert len(requests) == 2
-    assert requests[0].url.path == "/v4/sports"
-    assert requests[1].url.path == "/v4/sports/soccer_epl/odds"
+    assert requests[0].url.path == "/v4/sports/"
+    assert requests[1].url.path == "/v4/sports/soccer_epl/odds/"
 
 
 def test_the_odds_api_catalogue_is_free_and_does_not_include_odds_requests():
