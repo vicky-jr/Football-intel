@@ -146,7 +146,7 @@ def test_the_odds_api_catalogue_and_odds_response_preserve_bookmakers_markets_an
     assert events[0].name == "Arsenal v Chelsea"
     assert events[0].sport == "Soccer"
     assert events[0].competition == "EPL"
-    assert events[0].status is None
+    assert events[0].status == "scheduled"
     assert events[0].raw["regions_requested"] == ["eu", "uk"]
     assert len(markets) == 3
     assert {item.source_book_id for item in markets} == {"pinnacle", "betfair_ex_eu"}
