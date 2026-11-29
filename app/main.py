@@ -154,6 +154,128 @@ def sportradar_integration_status():
     }
 
 
+@app.get("/api/v1/integrations/status")
+def integration_status():
+    """Report configured credentials and persisted scan evidence without probing providers.
+
+    This endpoint never makes outbound requests, tests credentials, or exposes
+    secret values. A configured key is not proof of provider entitlement or data
+    rights; a recorded successful scan is not proof of complete market coverage.
+    """
+    provider_specs = [
+        {
+            "provider_id": "oddsrelay-raw-ng",
+            "display_name": "OddsRelay Raw Odds",
+            "region": "ng",
+            "package": "raw",
+            "credential_configured": bool(os.getenv("ODDSRELAY_API_KEY")),
+            "secret_name": "ODDSRELAY_API_KEY",
+            "next_step": (
+                "Add ODDSRELAY_API_KEY as a server-side secret, then run the free "
+                "account-scope check. Confirm Enterprise/business data-use rights "
+                "before using collected data for Football Intel."
+            ),
+        },
+        {
+            "provider_id": "sportradar-prematch",
+            "display_name": "Sportradar Odds Comparison",
+            "region": "not_established",
+            "package": "prematch",
+            "credential_configured": bool(os.getenv("SPORTRADAR_ODDS_API_KEY")),
+            "secret_name": "SPORTRADAR_ODDS_API_KEY",
+            "access_level": os.getenv("SPORTRADAR_ACCESS_LEVEL", "trial"),
+            "next_step": (
+                "Add SPORTRADAR_ODDS_API_KEY as a server-side secret, request the "
+                "required package and OC Core entitlement from Sportradar Support, "
+                "then run the access check."
+            ),
+        },
+    ]
+
+    all_scans = market_store.scan_history(limit=500)
+    integrations = []
+    for spec in provider_specs:
+        provider_id = spec["provider_id"]
+        provider_scans = [
+            item for item in all_scans if item.get("provider") == provider_id
+        ]
+        latest = provider_scans[0] if provider_scans else None
+        report = (latest or {}).get("report") or {}
+        successful_scan = bool(
+            latest
+            and latest.get("status") == "complete"
+            and latest.get("completed_at")
+        )
+        try:
+            health_report = market_store.provider_health_report(
+                provider=provider_id
+            )
+            health = health_report.get("providers", {}).get(provider_id)
+        except (AttributeError, KeyError, TypeError, ValueError):
+            health = None
+
+        if not spec["credential_configured"]:
+            state = "not_configured"
+        elif successful_scan:
+            state = "scan_recorded_entitlement_and_rights_unverified"
+        elif latest and latest.get("status") == "partial":
+            state = "last_scan_partial"
+        elif latest:
+            state = "scan_recorded_no_success"
+        else:
+            state = "key_configured_not_verified"
+
+        public_spec = {
+            key: value for key, value in spec.items()
+            if key not in {"secret_name", "credential_configured"}
+        }
+        integrations.append({
+            **public_spec,
+            "credential_configured": spec["credential_configured"],
+            "status": state,
+            "successful_scan_recorded": successful_scan,
+            "last_scan": (
+                {
+                    "status": latest.get("status"),
+                    "started_at": latest.get("started_at"),
+                    "completed_at": latest.get("completed_at"),
+                    "scan_date": latest.get("scan_date"),
+                    "package": latest.get("package"),
+                    "books_discovered": report.get("books_discovered", 0),
+                    "sports_discovered": report.get("sports_discovered", 0),
+                    "competitions_discovered": report.get("competitions_discovered", 0),
+                    "events_discovered": report.get("events_discovered", 0),
+                    "events_scanned": report.get("events_scanned", 0),
+                    "markets_received": report.get("markets_received", 0),
+                    "selections_received": report.get("selections_received", 0),
+                    "failure_count": len(report.get("failures") or []),
+                    "coverage_warning_count": len(report.get("coverage_warnings") or []),
+                }
+                if latest else None
+            ),
+            "local_scan_health": health,
+            "provider_entitlement": "not_verified_by_this_endpoint",
+            "commercial_data_rights": "not_verified",
+            "complete_market_coverage": "not_established",
+            "next_step": spec["next_step"],
+        })
+    return {
+        "integrations": integrations,
+        "checks_performed": [
+            "server_environment_secret_presence",
+            "local_persisted_scan_history",
+            "local_scan_health_summary",
+        ],
+        "external_requests_made": False,
+        "provider_credentials_or_secret_values_returned": False,
+        "note": (
+            "Configuration and local scan history only. This endpoint does not "
+            "contact providers, validate credentials, establish entitlement, grant "
+            "commercial data rights, or prove complete event/market coverage."
+        ),
+    }
+
+
 @app.get("/api/v1/discovery/inventory")
 def discovery_inventory(
     provider_id: str | None = None,

@@ -106,6 +106,47 @@ def test_user_can_review_a_slip_and_compare_destination_offers_in_browser(footba
             route.continue_()
             return
 
+        if path == "/api/v1/integrations/status" and method == "GET":
+            _json_response(route, {
+                "integrations": [
+                    {
+                        "provider_id": "oddsrelay-raw-ng",
+                        "display_name": "OddsRelay Raw Odds",
+                        "region": "ng",
+                        "package": "raw",
+                        "credential_configured": False,
+                        "status": "not_configured",
+                        "successful_scan_recorded": False,
+                        "last_scan": None,
+                        "local_scan_health": None,
+                        "provider_entitlement": "not_verified_by_this_endpoint",
+                        "commercial_data_rights": "not_verified",
+                        "complete_market_coverage": "not_established",
+                        "next_step": "Configure and verify provider access.",
+                    },
+                    {
+                        "provider_id": "sportradar-prematch",
+                        "display_name": "Sportradar Odds Comparison",
+                        "region": "not_established",
+                        "package": "prematch",
+                        "credential_configured": False,
+                        "status": "not_configured",
+                        "successful_scan_recorded": False,
+                        "last_scan": None,
+                        "local_scan_health": None,
+                        "provider_entitlement": "not_verified_by_this_endpoint",
+                        "commercial_data_rights": "not_verified",
+                        "complete_market_coverage": "not_established",
+                        "next_step": "Request provider entitlement.",
+                    },
+                ],
+                "checks_performed": ["server_environment_secret_presence", "local_persisted_scan_history"],
+                "external_requests_made": False,
+                "provider_credentials_or_secret_values_returned": False,
+                "note": "Local configuration only.",
+            })
+            return
+
         if path == "/api/v1/bet-slips/submissions/text" and method == "POST":
             captured["submission"] = request.post_data_json
             _json_response(route, {
@@ -298,6 +339,11 @@ def test_user_can_review_a_slip_and_compare_destination_offers_in_browser(footba
         try:
             page.goto(f"{football_intel_url}/app", wait_until="networkidle")
             expect(page.locator("#auth-gate")).to_be_hidden()
+            expect(page.locator("#provider-connection-grid")).to_contain_text("OddsRelay Raw Odds")
+            expect(page.locator("#provider-connection-grid")).to_contain_text("Not configured")
+            expect(page.locator("#connections-status")).to_contain_text("0 provider key(s) configured")
+            expect(page.locator("#bookmaker-directory-list")).to_contain_text("SportyBet")
+            expect(page.locator("#bookmaker-directory-list")).to_contain_text("Bet9ja")
 
             page.locator("#source-text").fill(
                 "Arsenal vs Chelsea | Match Result | Arsenal | 1.80 | 90min"
@@ -352,6 +398,16 @@ def test_signed_in_user_can_review_and_revoke_another_session_in_browser(footbal
     def account_api(route):
         request = route.request
         path = urlparse(request.url).path
+        if path == "/api/v1/integrations/status" and request.method == "GET":
+            _json_response(route, {
+                "integrations": [],
+                "external_requests_made": False,
+                "provider_credentials_or_secret_values_returned": False,
+            })
+            return
+        if path == "/api/v1/bookmakers" and request.method == "GET":
+            _json_response(route, {"count": 0, "bookmakers": []})
+            return
         if path == "/api/v1/auth/config" and request.method == "GET":
             _json_response(route, {
                 "authentication_required": True,

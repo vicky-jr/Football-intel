@@ -1,7 +1,11 @@
 (() => {
   "use strict";
 
-  const state = { drafts: [], unresolved: [], slip: [], submission: null, busy: false, canonicalLegs: null, bookmakers: [], portabilityResult: null, activeSessions: [], securityEvents: [] };
+  const state = {
+    drafts: [], unresolved: [], slip: [], submission: null, busy: false,
+    canonicalLegs: null, bookmakers: [], portabilityResult: null,
+    activeSessions: [], securityEvents: [], integrations: [], bookmakerDirectory: []
+  };
   let reviewSaveQueue = Promise.resolve();
   const $ = (id) => document.getElementById(id);
   const notice = $("notice");
@@ -1061,6 +1065,165 @@
     return body;
   }
 
+  const INTEGRATION_STATUS_LABELS = {
+    not_configured: "Not configured",
+    key_configured_not_verified: "Key configured · access not verified",
+    last_scan_partial: "Latest scan incomplete",
+    scan_recorded_no_success: "Scan recorded · no successful collection",
+    scan_recorded_entitlement_and_rights_unverified: "Successful scan recorded · entitlement and data rights still need review"
+  };
+
+  function integrationCard(integration) {
+    const card = node("article", "provider-connection-card");
+    const top = node("div", "provider-card-top");
+    const info = node("div", "");
+    info.append(node("h3", "", integration.display_name || integration.provider_id));
+    info.append(node("p", "subtext",
+      (integration.region === "ng" ? "Nigeria · NG" : "Region: " + (integration.region || "not established")) +
+      " · Package: " + (integration.package || "unknown")
+    ));
+    const status = node(
+      "span",
+      "connection-state " + (integration.successful_scan_recorded ? "connection-state-observed" : "connection-state-pending"),
+      INTEGRATION_STATUS_LABELS[integration.status] || "Status not established"
+    );
+    top.append(info, status);
+    card.append(top);
+
+    const scan = integration.last_scan;
+    const detail = node("div", "provider-card-detail");
+    if (!integration.credential_configured) {
+      detail.append(node("p", "", "No server-side API key is configured."));
+    } else {
+      detail.append(node("p", "", "A server-side API key is present. The app has not exposed or tested the key."));
+    }
+    if (integration.local_scan_health?.health_status) {
+      detail.append(node("p", "", "Recorded scan health: " +
+        integration.local_scan_health.health_status.replaceAll("_", " ") +
+        " · based on local scan history, not a live provider probe"
+      ));
+    }
+    if (scan) {
+      detail.append(node("p", "", "Last local scan: " +
+        (scan.completed_at ? formatSessionDate(scan.completed_at) : "not completed") +
+        " · " + (scan.status || "unknown")
+      ));
+      detail.append(node("p", "", "Discovered: " +
+        (scan.books_discovered || 0) + " bookmakers · " +
+        (scan.sports_discovered || 0) + " sports · " +
+        (scan.events_scanned || 0) + "/" + (scan.events_discovered || 0) +
+        " events scanned · " + (scan.markets_received || 0) + " markets"
+      ));
+      if (scan.failure_count || scan.coverage_warning_count) {
+        detail.append(node("p", "provider-warning",
+          (scan.failure_count || 0) + " failure(s) · " +
+          (scan.coverage_warning_count || 0) + " coverage warning(s)"
+        ));
+      }
+    } else {
+      detail.append(node("p", "", "No provider scan is recorded in this Football Intel database yet."));
+    }
+    detail.append(node("p", "subtext", integration.next_step || ""));
+    card.append(detail);
+
+    const rights = node("p", "provider-rights-note",
+      "Provider entitlement: " + (integration.provider_entitlement || "not verified") +
+      " · Commercial data rights: " + (integration.commercial_data_rights || "not verified") +
+      " · Full market coverage: " + (integration.complete_market_coverage || "not established")
+    );
+    card.append(rights);
+    return card;
+  }
+
+  function renderProviderConnections() {
+    const grid = $("provider-connection-grid");
+    grid.replaceChildren();
+    if (!state.integrations.length) {
+      grid.append(node("p", "helper", "No provider connection records were returned."));
+      return;
+    }
+    state.integrations.forEach(item => grid.append(integrationCard(item)));
+  }
+
+  const DIRECTORY_STATUS_LABELS = {
+    not_connected: "Not connected",
+    access_review: "Access review",
+    authorised: "Authorised",
+    connected: "Connected · ingestion not necessarily verified",
+    ingestion_verified: "Ingestion verified",
+    temporarily_unavailable: "Temporarily unavailable",
+    disabled: "Disabled"
+  };
+
+  function renderBookmakerDirectory() {
+    const list = $("bookmaker-directory-list");
+    const query = $("bookmaker-directory-search").value.trim().toLocaleLowerCase();
+    list.replaceChildren();
+    const items = state.bookmakerDirectory.filter(item => {
+      const searchable = [
+        item.display_name, item.operator_id, ...(item.aliases || []),
+        ...(item.supported_regions || [])
+      ].join(" ").toLocaleLowerCase();
+      return !query || searchable.includes(query);
+    });
+    if (!items.length) {
+      list.append(node("p", "helper", "No bookmaker entries match this search."));
+      return;
+    }
+    items.forEach(item => {
+      const card = node("article", "bookmaker-directory-card");
+      const name = node("div", "bookmaker-directory-name");
+      name.append(node("strong", "", item.display_name || item.operator_id));
+      name.append(node("small", "", item.operator_id));
+      const badges = node("div", "bookmaker-directory-badges");
+      badges.append(node("span", "directory-chip", DIRECTORY_STATUS_LABELS[item.integration_status] || "Status unknown"));
+      badges.append(node("span", "directory-chip", "Evidence: " + (item.verification_status || "not verified").replaceAll("_", " ")));
+      const regions = Array.isArray(item.supported_regions) && item.supported_regions.length
+        ? item.supported_regions.join(", ")
+        : "Regional availability not established";
+      const meta = node("p", "subtext", regions +
+        " · Terms: " + (item.terms_review_status || "not reviewed").replaceAll("_", " ")
+      );
+      card.append(name, badges, meta);
+      list.append(card);
+    });
+    $("bookmaker-directory-summary").textContent =
+      items.length + " of " + state.bookmakerDirectory.length +
+      " directory entries shown. Directory presence does not prove a live integration or licence.";
+  }
+
+  async function loadConnections() {
+    const status = $("connections-status");
+    const button = $("refresh-connections-button");
+    if (!status || !button) return;
+    button.disabled = true;
+    status.textContent = "Reading local configuration and stored scan history…";
+    try {
+      const [integrations, directory] = await Promise.all([
+        getJSON("/api/v1/integrations/status"),
+        getJSON("/api/v1/bookmakers")
+      ]);
+      state.integrations = Array.isArray(integrations.integrations) ? integrations.integrations : [];
+      state.bookmakerDirectory = Array.isArray(directory.bookmakers) ? directory.bookmakers : [];
+      renderProviderConnections();
+      renderBookmakerDirectory();
+      status.textContent =
+        state.integrations.filter(item => item.credential_configured).length +
+        " provider key(s) configured · " +
+        state.integrations.filter(item => item.successful_scan_recorded).length +
+        " provider(s) with a successful scan recorded · " +
+        state.bookmakerDirectory.length + " bookmaker candidates. No external provider checks were made.";
+    } catch (error) {
+      status.textContent = error.message || "Could not read provider connection status.";
+      $("provider-connection-grid").replaceChildren(
+        node("p", "helper", "Provider status is temporarily unavailable.")
+      );
+      $("bookmaker-directory-list").replaceChildren();
+    } finally {
+      button.disabled = false;
+    }
+  }
+
   function formatSessionDate(value) {
     const date = new Date(value);
     return Number.isNaN(date.getTime()) ? "Unknown" : date.toLocaleString();
@@ -1247,6 +1410,8 @@
     }
   });
 
+  $("refresh-connections-button").addEventListener("click", loadConnections);
+  $("bookmaker-directory-search").addEventListener("input", renderBookmakerDirectory);
   $("intake-button").addEventListener("click", intake);
   $("confirm-button").addEventListener("click", confirmSlip);
   $("delete-all-history-button").addEventListener("click", deleteAllSubmissions);
@@ -1270,5 +1435,6 @@
   });
   renderDrafts();
   renderSlip();
+  loadConnections();
   refreshAccount();
 })();

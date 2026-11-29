@@ -249,6 +249,7 @@ are optional; use IDs returned by the discovery feed rather than guessing them.
 - `/api/v1/providers/health`, `/api/v1/providers/{provider_id}/health`: recorded provider scan health, staleness, duration and recurring failure stages. These are local scan metrics, not independent uptime probes.
 - `/api/v1/discovery/inventory`: raw Books, Sports and Competition discovery catalogue.
 - `/api/v1/integrations/sportradar/status`: local credential configuration status (no provider call).
+- `/api/v1/integrations/status`: read-only provider key-presence and persisted scan status; makes no external calls and never returns secrets.
 - `/api/v1/taxonomy/definitions`: canonical market definitions.
 - `/api/v1/settlement-rules`: settlement profiles.
 - `/api/v1/events/match`: candidate cross-provider event matching.
@@ -280,12 +281,14 @@ are optional; use IDs returned by the discovery feed rather than guessing them.
 
 ## Important production limitations
 
-No bookmaker feed or live result provider is currently verified. The Sportradar Prematch adapter has been implemented and tested using mocked API
-responses, but it has not yet completed a live authenticated scan. Account entitlements,
-the X-Origin-Id access tier, regional bookmaker coverage, terms, storage rights and
-redistribution rights must be confirmed before it is described as a live integrated source.
-The current Sportradar Prematch adapter handles competition-based and stage-based
-schedule discovery. Live odds, player-props and futures packages are not yet implemented.
+No bookmaker feed or live result provider is currently verified. The Sportradar Prematch adapter and the optional OddsRelay Nigeria raw-odds adapter have been implemented and tested using mocked API
+responses, but neither has completed a live authenticated scan. Account entitlements,
+regional bookmaker coverage, terms, storage rights and redistribution rights must be
+confirmed before either is described as a live integrated source. The browser Data
+connections panel reports only server-side key presence and local scan history; it
+does not perform provider probes. The current Sportradar adapter handles competition-
+based and stage-based pre-match schedules. Live Odds, player-props and futures
+packages are not yet implemented.
 
 The API is an engineering MVP and is not production-secure for public multi-user use.
 Before deployment it needs authentication, role-based access control, tenant isolation,
@@ -296,8 +299,7 @@ currently local storage foundations, not secure account services.
 Native booking-code conversion is disabled unless explicitly enabled with `FOOTBALL_INTEL_ENABLE_BOOKING_CODE_CONVERSION=true`. Third-party conversion requires its separate enablement flag, internal access token, server-side API key and explicit per-request processing consent. These experimental endpoints must only be enabled behind authenticated and authorised access controls, rate limits and privacy protections.
 
 Push notifications, deployed specialist AI models,
-an immutable model registry, walk-forward training pipelines, live bookmaker adapters
-and production settlement verification remain future integration work. API request
+an immutable model registry, walk-forward training pipelines, live provider verification and production settlement verification remain future integration work. API request
 flags and user-provided material are not themselves proof that a source or rule is true.
 
 No guaranteed-win, guaranteed-profit, risk-free or next-RNG-outcome claims are made.
@@ -317,3 +319,9 @@ search, region filters and verification summaries. Trusted internal mutations no
 write append-only, hash-chained audit events for operator and source-identity review
 decisions; public write and audit-read routes remain disabled until authentication
 and role-based access control exist. See [the persistent directory design](docs/global-bookmaker-directory.md).
+
+The browser workspace now includes a read-only **Data connections** panel. It shows
+server-side secret presence (never secret values), locally persisted scan summaries,
+provider health records and the global bookmaker candidate directory. Its status
+endpoint makes no external provider calls. A configured key is not treated as proof
+of entitlement or commercial data rights, and directory presence is not live access.

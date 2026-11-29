@@ -417,3 +417,85 @@ def test_multi_leg_selection_confirmation_api_is_all_or_nothing(monkeypatch):
 def test_multi_leg_selection_confirmation_api_rejects_empty_slip():
   response = client.post("/api/v1/bet-slips/fixtures/confirm-selections", json={"selections": []})
   assert response.status_code == 422
+
+
+def test_integrations_status_reports_only_secret_presence_and_local_scan_history(monkeypatch):
+ from app import main as main_module
+
+ class FakeStore:
+  def scan_history(self, limit=100):
+   assert limit == 500
+   return [{
+    "provider": "oddsrelay-raw-ng",
+    "status": "complete",
+    "started_at": "2026-11-29T08:00:00+00:00",
+    "completed_at": "2026-11-29T08:00:03+00:00",
+    "scan_date": "2026-11-29",
+    "package": "raw",
+    "report": {
+     "books_discovered": 8,
+     "sports_discovered": 4,
+     "competitions_discovered": 12,
+     "events_discovered": 31,
+     "events_scanned": 31,
+     "markets_received": 465,
+     "selections_received": 1395,
+     "failures": [],
+     "coverage_warnings": [],
+    },
+   }]
+
+  def provider_health_report(self, provider=None):
+   return {"providers": {provider: {
+    "provider_id": provider,
+    "health_status": "healthy",
+    "last_successful_scan_at": "2026-11-29T08:00:03+00:00",
+   }}}
+
+ monkeypatch.setattr(main_module, "market_store", FakeStore())
+ monkeypatch.setenv("ODDSRELAY_API_KEY", "must-never-be-returned")
+ monkeypatch.delenv("SPORTRADAR_ODDS_API_KEY", raising=False)
+
+ response = client.get("/api/v1/integrations/status")
+ assert response.status_code == 200
+ body = response.json()
+ assert body["external_requests_made"] is False
+ assert body["provider_credentials_or_secret_values_returned"] is False
+
+ by_id = {item["provider_id"]: item for item in body["integrations"]}
+ oddsrelay = by_id["oddsrelay-raw-ng"]
+ assert oddsrelay["credential_configured"] is True
+ assert oddsrelay["successful_scan_recorded"] is True
+ assert oddsrelay["status"] == "scan_recorded_entitlement_and_rights_unverified"
+ assert oddsrelay["last_scan"]["books_discovered"] == 8
+ assert oddsrelay["last_scan"]["events_scanned"] == 31
+ assert oddsrelay["local_scan_health"]["health_status"] == "healthy"
+ assert oddsrelay["commercial_data_rights"] == "not_verified"
+
+ sportradar = by_id["sportradar-prematch"]
+ assert sportradar["credential_configured"] is False
+ assert sportradar["status"] == "not_configured"
+ assert "must-never-be-returned" not in response.text
+
+
+def test_integrations_status_does_not_equate_a_key_with_live_access(monkeypatch):
+ from app import main as main_module
+
+ class EmptyStore:
+  def scan_history(self, limit=100):
+   return []
+
+  def provider_health_report(self, provider=None):
+   return {"providers": {}}
+
+ monkeypatch.setattr(main_module, "market_store", EmptyStore())
+ monkeypatch.setenv("ODDSRELAY_API_KEY", "configured-but-not-connected")
+ monkeypatch.setenv("SPORTRADAR_ODDS_API_KEY", "configured-but-not-connected-too")
+
+ body = client.get("/api/v1/integrations/status").json()
+ by_id = {item["provider_id"]: item for item in body["integrations"]}
+ assert by_id["oddsrelay-raw-ng"]["status"] == "key_configured_not_verified"
+ assert by_id["sportradar-prematch"]["status"] == "key_configured_not_verified"
+ assert by_id["oddsrelay-raw-ng"]["provider_entitlement"] == "not_verified_by_this_endpoint"
+ assert all(item["complete_market_coverage"] == "not_established" for item in body["integrations"])
+ assert "configured-but-not-connected" not in str(body)

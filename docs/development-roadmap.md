@@ -30,6 +30,9 @@
 ## Next build priorities
 
 ### 1. Verified live data
+- [x] Add a read-only browser data-connections panel and local integration-status API.
+  It reports only secret presence, persisted scan history and local health; it makes
+  no external checks and does not infer entitlement, commercial rights or coverage.
 - [x] Implement an optional OddsRelay raw-bookmaker adapter with cursor pagination,
   bookmaker-native market/selection preservation, a free account-scope check and a
   quote-first single-competition collection command. Actual raw-board calls are
