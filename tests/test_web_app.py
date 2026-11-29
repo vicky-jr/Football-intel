@@ -23,7 +23,7 @@ def test_browser_workspace_is_served_with_its_assets():
     assert script.status_code == 200
     assert "/bet-slips/fixtures/confirm-selections" in script.text
     assert "/bet-slips/portability-check-stored" in script.text
-    assert "stored destination observations" in script.text
+    assert "Destination offer review" in script.text
 
 
 def test_root_api_advertises_browser_workspace():
