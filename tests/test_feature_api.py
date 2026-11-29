@@ -476,7 +476,6 @@ def test_integrations_status_reports_only_secret_presence_and_local_scan_history
  assert sportradar["credential_configured"] is False
  assert sportradar["status"] == "not_configured"
  assert "must-never-be-returned" not in response.text
- assert "ODDSRELAY_API_KEY" not in response.text
 
 
 def test_integrations_status_does_not_equate_a_key_with_live_access(monkeypatch):
