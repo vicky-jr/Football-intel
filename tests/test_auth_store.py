@@ -118,6 +118,7 @@ def test_security_events_are_account_scoped_secret_free_and_retention_bounded(tm
     owner = store.register_user("owner@example.com", PASSWORD)
     another = store.register_user("another@example.com", PASSWORD)
     session = store.create_session(owner["user_id"])
+    store.create_session(another["user_id"])
     session_id = store.session_for_token(session["session_token"])["session_id"]
 
     store.record_security_event(owner["user_id"], "login_succeeded", session_id=session_id)
