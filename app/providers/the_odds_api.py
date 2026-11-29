@@ -261,15 +261,32 @@ class TheOddsAPIProvider:
         )
         self.last_scan_quota = dict(self.client.last_response_metadata)
         events: list[ProviderEvent] = []
+        now = datetime.now(timezone.utc)
         for raw_event in raw_events:
             source_id = raw_event.get("id")
             if not isinstance(source_id, str) or not source_id.strip():
                 continue
             self._odds_by_event[source_id] = raw_event
             start_time = raw_event.get("commence_time")
-            # This API event payload does not expose a definitive event status.
-            # A past start time alone cannot distinguish live from completed.
-            event_status = None
+            parsed_start: datetime | None = None
+            if isinstance(start_time, str):
+                try:
+                    parsed_start = datetime.fromisoformat(
+                        start_time.replace("Z", "+00:00")
+                    )
+                    if parsed_start.tzinfo is None:
+                        parsed_start = parsed_start.replace(tzinfo=timezone.utc)
+                except ValueError:
+                    parsed_start = None
+            # The provider states this endpoint returns upcoming/live events only,
+            # not completed events, and explicitly allows commencement time to
+            # distinguish in-play. Never infer "completed" or "settled" here.
+            event_status = (
+                "in_play" if parsed_start is not None
+                and parsed_start.astimezone(timezone.utc) < now
+                else "scheduled" if parsed_start is not None
+                else None
+            )
             home = raw_event.get("home_team")
             away = raw_event.get("away_team")
             event_name = (
