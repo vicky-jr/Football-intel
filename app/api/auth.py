@@ -1,7 +1,9 @@
 """Account registration, sign-in, sign-out and session introspection."""
 from __future__ import annotations
 
+import json
 import os
+from datetime import datetime, timezone
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request, Response
@@ -183,6 +185,102 @@ def account_security_events(request: Request, limit: int = 50):
         "count": len(events),
         "retention_days": 180,
         "note": "Only account security events are shown; anonymous failed sign-ins cannot be attributed to an account.",
+    }
+
+
+@router.get("/data-export")
+def export_account_data(request: Request):
+    """Download the signed-in account's private records without credential material."""
+    user = getattr(request.state, "user", None)
+    session = getattr(request.state, "auth_session", None)
+    if not isinstance(user, dict) or not user.get("user_id") or not session:
+        raise HTTPException(status_code=401, detail="authentication_required")
+
+    # Import at request time to avoid coupling the authentication module to
+    # feature-router initialisation. These stores all use the shared app DB.
+    from app.api.features import (
+        alert_store,
+        risk_ledger,
+        submission_store,
+        workspace_store,
+    )
+
+    user_id = str(user["user_id"])
+    exported_at = datetime.now(timezone.utc).isoformat()
+    data = {
+        "format": "football-intel-account-export",
+        "format_version": 1,
+        "exported_at": exported_at,
+        "account": {
+            "email": user.get("email"),
+            "display_name": user.get("display_name"),
+            "created_at": user.get("created_at"),
+        },
+        "data": {
+            "bet_slip_submissions": submission_store.export_all(user_id),
+            "analyst_workspace": workspace_store.export_owner_data(user_id),
+            "risk_ledger": risk_ledger.export_user_data(user_id),
+            "market_alerts": alert_store.export_owner_data(user_id),
+            "security_events": auth_store.export_security_events(user_id),
+        },
+        "not_included": {
+            "passwords_and_password_hashes": "never exported",
+            "session_and_csrf_tokens": "never exported",
+            "provider_api_keys": "never exported",
+            "original_uploaded_images": "not retained by the intake service",
+            "ai_review_packets_and_results": "not persisted by the AI Research Council",
+            "shared_provider_snapshots_and_bookmaker_reference_data": (
+                "shared platform data, not private account-owned records"
+            ),
+        },
+        "retention": {
+            "bet_slip_submissions": f"Unexpired records only; configured retention is {submission_store.retention_days} days.",
+            "security_events": "Up to 180 days.",
+        },
+    }
+    content = json.dumps(data, ensure_ascii=False, indent=2, default=str)
+    filename = "football-intel-account-export.json"
+    return Response(
+        content=content,
+        media_type="application/json",
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
+
+
+@router.delete("/account")
+def delete_account(payload: dict[str, Any], request: Request, response: Response):
+    """Permanently delete the authenticated account after password re-authentication."""
+    user = getattr(request.state, "user", None)
+    session = getattr(request.state, "auth_session", None)
+    if not isinstance(user, dict) or not user.get("user_id") or not session:
+        raise HTTPException(status_code=401, detail="authentication_required")
+
+    if payload.get("confirmation") != "DELETE MY ACCOUNT":
+        raise HTTPException(status_code=422, detail="type_DELETE_MY_ACCOUNT_to_confirm")
+    password = payload.get("password")
+    if not isinstance(password, str) or not password:
+        raise HTTPException(status_code=422, detail="current_password_required")
+
+    user_id = str(user["user_id"])
+    delete_rate_key = _rate_key(request, user_id, "account-delete")
+    if auth_store.is_rate_limited(delete_rate_key):
+        raise HTTPException(status_code=429, detail="too_many_account_deletion_attempts")
+
+    deleted_records = auth_store.delete_account(user_id, password)
+    if deleted_records is None:
+        auth_store.record_failed_attempt(delete_rate_key)
+        raise HTTPException(status_code=403, detail="password_confirmation_failed")
+
+    auth_store.clear_attempts(delete_rate_key)
+    _clear_session_cookies(response)
+    return {
+        "status": "account_deleted",
+        "deleted_records": deleted_records,
+        "message": "The account and its known private account-owned records have been deleted.",
     }
 
 
