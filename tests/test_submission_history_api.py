@@ -145,3 +145,63 @@ def test_review_state_rejects_wrong_mode_and_unsupported_shapes():
         json={"workflow_mode": "my_selections", "draft_count": 0, "drafts": [], "owner_id": "attacker"},
     )
     assert unsupported.status_code == 422
+
+
+
+def test_manual_correction_review_state_validates_required_fields_and_decimal_odds():
+    client = TestClient(app)
+    _register(client)
+    created = client.post(
+        "/api/v1/bet-slips/submissions/text",
+        json={"text": "unstructured selection note", "mode": "my_selections"},
+    )
+    assert created.status_code == 200
+    submission_id = created.json()["submission_id"]
+    url = f"/api/v1/bet-slips/submissions/history/{submission_id}/review-state"
+
+    invalid_odds = client.post(url, json={
+        "workflow_mode": "my_selections",
+        "draft_count": 1,
+        "drafts": [{
+            "event_description": "Arsenal vs Chelsea",
+            "market_description": "Match Result",
+            "selection_description": "Arsenal",
+            "odds_decimal": 1,
+            "manual_correction": True,
+        }],
+    })
+    assert invalid_odds.status_code == 422
+
+    missing_market = client.post(url, json={
+        "workflow_mode": "my_selections",
+        "draft_count": 1,
+        "drafts": [{
+            "event_description": "Arsenal vs Chelsea",
+            "market_description": "",
+            "selection_description": "Arsenal",
+            "odds_decimal": 1.8,
+            "manual_correction": True,
+        }],
+    })
+    assert missing_market.status_code == 422
+
+    valid = client.post(url, json={
+        "workflow_mode": "my_selections",
+        "draft_count": 1,
+        "drafts": [{
+            "draft_id": "manual-1",
+            "event_description": "Arsenal vs Chelsea",
+            "market_description": "Match Result",
+            "selection_description": "Arsenal",
+            "odds_decimal": 1.8,
+            "period_description": "Full Time",
+            "manual_correction": True,
+            "searchResult": {},
+        }],
+        "unresolved_lines": [],
+        "slip": [],
+    })
+    assert valid.status_code == 200, valid.text
+    detail = client.get(f"/api/v1/bet-slips/submissions/history/{submission_id}").json()["submission"]
+    assert detail["review_state"]["drafts"][0]["manual_correction"] is True
+    assert detail["review_state"]["drafts"][0]["odds_decimal"] == 1.8
