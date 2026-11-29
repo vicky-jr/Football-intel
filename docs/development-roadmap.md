@@ -24,6 +24,7 @@
 - [x] Python 3.11/3.12 automated test suite.
 - [x] PBKDF2 password hashing, opaque revocable sessions, CSRF protection, login throttling and authentication middleware foundation.
 - [x] Server-derived owner identity and account-level isolation for workspace, alert and risk-ledger routes.
+- [x] Account session inventory and account-scoped revocation of other active sessions, without exposing raw session tokens.
 
 ## Next build priorities
 
@@ -72,7 +73,7 @@
   the provider publishes all required inputs and algorithms.
 
 ### 6. Product security and delivery
-- Complete identity lifecycle: email verification, password reset, MFA, administrator provisioning/RBAC, account deletion and session-management UI.
+- Complete identity lifecycle: email verification, password reset, MFA, administrator provisioning/RBAC, account deletion and remaining session-management hardening.
 - [x] Add a Chromium browser end-to-end test for the core text-slip → fixture/market review → full-slip confirmation → destination-offer comparison flow, using deterministic API fixtures and exercising the real served UI.
 - Extend browser coverage to account lifecycle, saved-review resume, manual corrections, stale-source blocking and privacy/deletion workflows.
 - Add central security-event audit trails, account recovery protections, abuse detection, secrets management and independent security review.
