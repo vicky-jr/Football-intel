@@ -100,7 +100,10 @@ class AlertStore:
             ).fetchall()
         return {
             "rules": [
-                {**dict(row), "enabled": bool(row["enabled"])}
+                {
+                    **{key: value for key, value in dict(row).items() if key != "owner_id"},
+                    "enabled": bool(row["enabled"]),
+                }
                 for row in rules
             ],
             "events": [
