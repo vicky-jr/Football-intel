@@ -52,7 +52,10 @@ to predict the next independent outcome.
   fingerprint, extracted text, parsed candidate lines and unresolved content. The image
   endpoint currently performs OCR only; it does not visually identify fixtures or make
   predictions. Authenticated submissions are stored in private account-scoped history
-  with automatic expiry and individual/bulk deletion; original image bytes are never saved.
+  with automatic expiry, per-account caps, individual/bulk deletion and resumable review
+  progress. Resume restores drafts, fixture candidates and selected legs, but clears
+  historical confirmations so every leg must be confirmed again. Original image bytes
+  are never saved.
 - **Stored fixture discovery:** searches provider events with locally persisted market
   snapshots, ranks team/fixture candidates using participant, competition and optional
   kickoff similarity, and returns source IDs, available market/selection IDs, odds evidence
