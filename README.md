@@ -146,6 +146,22 @@ Open `/app` for the browser workspace and `/docs` for the interactive API refere
 `data/football_intel.sqlite3`. Set `FOOTBALL_INTEL_DB_PATH` to choose another path.
 The `data/` directory and SQLite database files are excluded from Git.
 
+## Development and browser end-to-end tests
+
+Install the development dependencies and the Chromium browser before running the suite:
+
+```bash
+python -m pip install -r requirements-dev.txt
+python -m playwright install chromium
+python -m pytest -q
+```
+
+The browser end-to-end suite starts an isolated local FastAPI process and exercises the
+real browser workspace in Chromium. Bookmaker and provider API responses are deterministic
+test fixtures; passing these tests verifies the user workflow and API contract handling,
+not live bookmaker access or live offer availability. CI installs Chromium and runs the
+suite on Python 3.11 and 3.12.
+
 ## Verify Sportradar account access from GitHub
 
 1. Obtain an Odds Comparison API key directly from Sportradar.
