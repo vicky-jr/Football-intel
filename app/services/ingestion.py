@@ -336,6 +336,7 @@ class IngestionOrchestrator:
 
         report.events_discovered = len(events_by_key)
         semaphore = asyncio.Semaphore(self.max_concurrency)
+        observed_books: dict[str, dict[str, Any]] = {}
 
         async def scan_event(event: ProviderEvent) -> None:
             async with semaphore:
@@ -370,7 +371,31 @@ class IngestionOrchestrator:
                 report.selections_received += sum(
                     len(market.selections) for market in snapshot.markets
                 )
+                for market in snapshot.markets:
+                    if market.source_book_id:
+                        book_id = str(market.source_book_id)
+                        observed_books[book_id] = {
+                            "id": book_id,
+                            "source_id": book_id,
+                            "name": market.source_book_name or book_id,
+                            "title": market.source_book_name or book_id,
+                            "observed_in_event_id": event.source_event_id,
+                            "source": "provider_event_market_snapshot",
+                        }
 
         await asyncio.gather(*(scan_event(event) for event in events_by_key.values()))
+        if observed_books:
+            # Some odds aggregators expose bookmaker identities only inside event
+            # market responses. Retain those observed IDs as discovery evidence;
+            # do not confuse their public website catalogue with this key's feed.
+            report.books_discovered = max(
+                report.books_discovered, len(observed_books)
+            )
+            if self.store is not None:
+                self.store.record_discovery_items(
+                    scan_id, provider.provider_id, "books", provider.provider_id,
+                    package, list(observed_books.values()),
+                    datetime.now(timezone.utc).isoformat(),
+                )
         finish()
         return report
