@@ -123,40 +123,46 @@ def test_the_odds_api_catalogue_and_odds_response_preserve_bookmakers_markets_an
             competitions = await provider.list_competitions("soccer_epl")
             events = await provider.list_events("soccer_epl", "2026-12-01")
             markets = await provider.get_event_markets(events[0], "featured:h2h,spreads;regions:eu,uk")
-            return provider, sports, competitions, events, markets
-        except Exception:
+            result = (
+                provider.estimated_credits_per_sport_scan,
+                dict(provider.client.last_response_metadata),
+                dict(provider.observed_books),
+                sports,
+                competitions,
+                events,
+                markets,
+            )
+            return result
+        finally:
             await provider.close()
-            raise
 
-    provider, sports, competitions, events, markets = asyncio.run(run())
-    try:
-        assert provider.estimated_credits_per_sport_scan == 4
-        assert provider.client.last_response_metadata["requests_remaining"] == 493
-        assert len(sports) == 2
-        assert [item["id"] for item in competitions] == ["soccer_epl"]
-        assert len(events) == 1
-        assert events[0].name == "Arsenal v Chelsea"
-        assert events[0].sport == "Soccer"
-        assert events[0].competition == "EPL"
-        assert events[0].raw["regions_requested"] == ["eu", "uk"]
-        assert len(markets) == 3
-        assert {item.source_book_id for item in markets} == {"pinnacle", "betfair_ex_eu"}
-        assert provider.observed_books["pinnacle"]["name"] == "Pinnacle"
+    estimate, quota, observed_books, sports, competitions, events, markets = asyncio.run(run())
+    assert estimate == 4
+    assert quota["requests_remaining"] == 493
+    assert len(sports) == 2
+    assert [item["id"] for item in competitions] == ["soccer_epl"]
+    assert len(events) == 1
+    assert events[0].name == "Arsenal v Chelsea"
+    assert events[0].sport == "Soccer"
+    assert events[0].competition == "EPL"
+    assert events[0].status is None
+    assert events[0].raw["regions_requested"] == ["eu", "uk"]
+    assert len(markets) == 3
+    assert {item.source_book_id for item in markets} == {"pinnacle", "betfair_ex_eu"}
+    assert observed_books["pinnacle"]["name"] == "Pinnacle"
 
-        h2h = next(market for market in markets if market.source_market_id == "h2h"
-                   and market.source_book_id == "pinnacle")
-        assert [item.odds_decimal for item in h2h.selections] == [1.9, 4.0, 3.4]
-        assert h2h.selections[0].source_selection_id == "out-home"
+    h2h = next(market for market in markets if market.source_market_id == "h2h"
+               and market.source_book_id == "pinnacle")
+    assert [item.odds_decimal for item in h2h.selections] == [1.9, 4.0, 3.4]
+    assert h2h.selections[0].source_selection_id == "out-home"
 
-        spreads = next(market for market in markets if market.source_market_id == "spreads")
-        assert spreads.line is None
-        assert [item.raw["point"] for item in spreads.selections] == [-0.5, 0.5]
-        assert spreads.raw["market"]["key"] == "spreads"
-        assert len(requests) == 2
-        assert requests[0].url.path == "/v4/sports"
-        assert requests[1].url.path == "/v4/sports/soccer_epl/odds"
-    finally:
-        asyncio.run(provider.close())
+    spreads = next(market for market in markets if market.source_market_id == "spreads")
+    assert spreads.line is None
+    assert [item.raw["point"] for item in spreads.selections] == [-0.5, 0.5]
+    assert spreads.raw["market"]["key"] == "spreads"
+    assert len(requests) == 2
+    assert requests[0].url.path == "/v4/sports"
+    assert requests[1].url.path == "/v4/sports/soccer_epl/odds"
 
 
 def test_the_odds_api_catalogue_is_free_and_does_not_include_odds_requests():
