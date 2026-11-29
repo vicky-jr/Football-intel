@@ -154,6 +154,7 @@ code { color: #b9eee8; background: #102b30; padding: 2px 5px; border-radius: 4px
 .auth-form .field-label span { color: var(--dim); font-weight: 400; }
 .auth-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 9px; }
 .auth-error { color: #ffc2c2; font-size: 11px; line-height: 1.5; margin: 3px 0; }
+.auth-session-bar[hidden] { display: none; }
 .auth-session-bar { display: flex; justify-content: flex-end; align-items: center; gap: 14px; margin: -12px 0 18px; color: var(--muted); font-size: 10px; }
 body.auth-required:not(.authenticated) .workspace-grid,
 body.auth-required:not(.authenticated) .slip-panel { opacity: .28; pointer-events: none; user-select: none; }
