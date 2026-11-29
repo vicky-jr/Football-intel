@@ -126,7 +126,7 @@
   }
 
   function addEvidenceRow(values = {}) {
-    if (state.evidenceCount >= 20) {
+    if ($("ai-evidence-list").querySelectorAll(".ai-evidence-row").length >= 20) {
       setStatus("The evidence packet is limited to 20 items.", "error");
       return;
     }
@@ -142,6 +142,7 @@
     remove.addEventListener("click", () => {
       row.remove();
       renumberRows("ai-evidence-list", ".ai-evidence-row", "Evidence item ");
+      setBusy(state.busy);
     });
     heading.append(remove);
 
@@ -178,10 +179,11 @@
     contentLabel.append(content);
     row.append(heading, fields, contentLabel);
     $("ai-evidence-list").append(row);
+    setBusy(state.busy);
   }
 
   function addManualReviewRow(values = {}) {
-    if (state.manualCount >= 5) {
+    if ($("ai-manual-reviews-list").querySelectorAll(".ai-manual-review-row").length >= 5) {
       setStatus("The request is limited to five manual reviews.", "error");
       return;
     }
@@ -197,6 +199,7 @@
     remove.addEventListener("click", () => {
       row.remove();
       renumberRows("ai-manual-reviews-list", ".ai-manual-review-row", "Pasted review ");
+      setBusy(state.busy);
     });
     heading.append(remove);
 
@@ -222,6 +225,7 @@
 
     row.append(heading, reviewerLabel, responseLabel);
     $("ai-manual-reviews-list").append(row);
+    setBusy(state.busy);
   }
 
   function renumberRows(containerId, selector, prefix) {
@@ -257,8 +261,10 @@
     state.busy = busy;
     $("ai-run-review-button").disabled = busy;
     $("ai-run-review-button").textContent = busy ? "Running independent reviews…" : "Run independent reviews";
-    $("ai-add-evidence-button").disabled = busy || state.evidenceCount >= 20;
-    $("ai-add-manual-review-button").disabled = busy || state.manualCount >= 5;
+    $("ai-add-evidence-button").disabled = busy ||
+      $("ai-evidence-list").querySelectorAll(".ai-evidence-row").length >= 20;
+    $("ai-add-manual-review-button").disabled = busy ||
+      $("ai-manual-reviews-list").querySelectorAll(".ai-manual-review-row").length >= 5;
     $("ai-refresh-providers-button").disabled = busy;
   }
 
