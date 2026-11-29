@@ -30,9 +30,17 @@
 ## Next build priorities
 
 ### 1. Verified live data
-- Verify Sportradar routes, plan entitlement, available bookmakers, market packages,
-  regions, polling cadence, historical access and storage/display rights.
-- Identify direct bookmaker feeds only where authorised.
+- [x] Research authorised global and Nigeria-specific bookmaker-feed routes and record
+  access, commercial-use limits, regional coverage and integration blockers in
+  [the bookmaker access plan](bookmaker-access-research.md). This research does not
+  imply that any provider key, production licence or live connection has been obtained.
+- Obtain and verify a Sportradar Odds Comparison key; ask Support to confirm OC Core
+  trial/production entitlement, Nigeria/Africa bookmaker coverage, packages, quotas,
+  pricing and storage/display rights.
+- Evaluate a Nigeria-focused OddsRelay trial strictly within its evaluation terms;
+  obtain an Enterprise Order before any business or end-user deployment.
+- Identify direct bookmaker feeds only where authorised, prioritising 1xBet,
+  PariPesa and Bet9ja gaps not covered by verified aggregators.
 - Build one live provider end-to-end with exact coverage and freshness reporting.
 - Preserve raw responses, provider timestamps, request IDs, pagination cursors and
   rate-limit information.
