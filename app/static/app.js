@@ -582,10 +582,21 @@
     if (section) section.hidden = true;
     const results = $("portability-result");
     if (results) results.replaceChildren();
+    const stake = $("portability-stake");
+    if (stake) stake.value = "";
     const status = $("portability-status");
     if (status) {
       status.textContent = "";
       status.className = "portability-status";
+    }
+    updatePortabilityButton();
+  }
+
+  function onPortabilityOperatorChange() {
+    if (state.portabilityResult) {
+      state.portabilityResult = null;
+      $("portability-result").replaceChildren();
+      setPortabilityStatus("Bookmaker choice changed. Run the comparison again to refresh destination offers.");
     }
     updatePortabilityButton();
   }
@@ -616,7 +627,7 @@
     first.value = "";
     select.append(first);
     profiles.forEach(profile => {
-      const option = node("option", "", profile.display_name + " · " + (profile.verification_status || "unverified"));
+      const option = node("option", "", profile.display_name + " · " + (profile.integration_status || "unknown") + " / " + (profile.verification_status || "unverified"));
       option.value = profile.operator_id;
       select.append(option);
     });
@@ -766,6 +777,9 @@
 
     const button = $("portability-check-button");
     state.portabilityBusy = true;
+    $("portability-source-bookmaker").disabled = true;
+    $("portability-destination-bookmaker").disabled = true;
+    $("portability-stake").disabled = true;
     updatePortabilityButton();
     button.textContent = "Checking stored offers…";
     setPortabilityStatus("Searching verified destination observations and checking settlement comparability.");
@@ -791,6 +805,9 @@
       setPortabilityStatus(error.message || "The destination-offer check failed.", "error");
     } finally {
       state.portabilityBusy = false;
+      $("portability-source-bookmaker").disabled = false;
+      $("portability-destination-bookmaker").disabled = false;
+      $("portability-stake").disabled = false;
       button.textContent = "Check destination offers";
       updatePortabilityButton();
     }
@@ -1092,8 +1109,8 @@
   $("confirm-button").addEventListener("click", confirmSlip);
   $("delete-all-history-button").addEventListener("click", deleteAllSubmissions);
   $("portability-check-button").addEventListener("click", checkDestinationOffers);
-  $("portability-source-bookmaker").addEventListener("change", updatePortabilityButton);
-  $("portability-destination-bookmaker").addEventListener("change", updatePortabilityButton);
+  $("portability-source-bookmaker").addEventListener("change", onPortabilityOperatorChange);
+  $("portability-destination-bookmaker").addEventListener("change", onPortabilityOperatorChange);
   $("slip-image").addEventListener("change", () => {
     $("file-name").textContent = selectedFile()?.name || "No image selected";
   });
