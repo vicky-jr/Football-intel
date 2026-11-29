@@ -17,6 +17,7 @@ from app.services.settlement_rules import compare_settlement_profiles
 from app.api.features import router as feature_router, settlement_rule_registry
 from app.api.bookmakers import router as bookmaker_router, configure_market_store
 from app.api.auth import router as auth_router, auth_store
+from app.api.ai_research import router as ai_research_router
 from app.security import AUTH_REQUIRED, AuthenticationMiddleware
 
 market_taxonomy = MarketTaxonomyRegistry()
@@ -52,6 +53,7 @@ def slip_review_workspace():
 
 
 app.include_router(auth_router)
+app.include_router(ai_research_router)
 app.include_router(feature_router)
 app.include_router(bookmaker_router)
 
