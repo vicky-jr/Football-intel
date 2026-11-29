@@ -70,8 +70,8 @@ lines. The original note is echoed in the response; image bytes are processed in
 and are not retained. The endpoint explicitly reports downstream analysis as not run.
 
 Remaining: semantic fixture and market recognition from arbitrary layouts, event/market
-resolution, prediction and selection-review models, private persistent submission history,
-and the authenticated retention/deletion controls needed for multi-user operation.
+resolution, prediction and selection-review models, plus manual correction/replacement
+controls and a resume-review workflow for saved submissions.
 Host installation and operation of the Tesseract binary/language packs,
 image quality checks, multilingual tuning, malware scanning for any future persisted
 uploads, explicit consent UX, secure evidence retention, event/market resolution and
@@ -157,6 +157,20 @@ identifiers and can abstain where sources are insufficient.
 Remaining: document/source retrieval, source freshness checks, grounded answer
 generation, citation rendering, numeric verification, contradiction tracking and
 continuous factuality evaluation. No conversational AI assistant has been deployed.
+
+## 14. Private submission history
+
+Implemented: authenticated intake stores extracted text, source fingerprints, workflow
+mode and structured interpretation in a SQLite account-scoped record. History reads,
+detail views and deletion use the server-side account ID; caller-supplied owner IDs are
+not accepted. Records expire after a configurable retention period (90 days by default)
+and are capped per account (200 by default). Users can delete individual records or all
+of their history. Original uploaded image bytes are never accepted by the store.
+
+Remaining: manual correction/replacement controls, a full resume-review workflow,
+retention-policy UX for administrators and production database migration/backup controls.
+The saved history is not evidence that any fixture, market, price or selection has been
+verified, and does not trigger predictions or bet placement.
 
 ## Release rules
 
