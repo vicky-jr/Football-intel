@@ -16,6 +16,7 @@
     </a>
     <nav aria-label="Main navigation">
       <a class="active" href="/app">Slip review</a>
+      <a href="#connections-section">Data connections</a>
       <a href="/docs">API reference</a>
     </nav>
   </header>
@@ -86,6 +87,33 @@
     </section>
 
     <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
+
+    <section id="connections-section" class="panel connections-panel" aria-labelledby="connections-title">
+      <div class="section-heading">
+        <span class="step">DATA</span>
+        <div>
+          <h2 id="connections-title">Bookmaker data connections</h2>
+          <p>See which provider credentials are configured and what our own stored scans have actually verified.</p>
+        </div>
+        <button id="refresh-connections-button" class="small-button" type="button">Refresh status</button>
+      </div>
+      <p id="connections-status" class="helper" role="status" aria-live="polite">Loading local connection status…</p>
+      <div id="provider-connection-grid" class="provider-connection-grid"></div>
+      <div class="directory-heading">
+        <div>
+          <h3>Global bookmaker directory</h3>
+          <p id="bookmaker-directory-summary" class="helper">Directory entries are discovery candidates until an authorised source and live data are verified.</p>
+        </div>
+        <label class="directory-search" for="bookmaker-directory-search">
+          <span class="sr-only">Search bookmaker directory</span>
+          <input id="bookmaker-directory-search" class="control" type="search" maxlength="100" placeholder="Search bookmakers">
+        </label>
+      </div>
+      <div id="bookmaker-directory-list" class="bookmaker-directory-list">
+        <p class="helper">Loading bookmaker directory…</p>
+      </div>
+      <p class="connections-disclaimer">A directory entry or configured API key is not proof of live access, regional availability, licence or complete market coverage. This panel only reads local configuration and stored observations; it does not contact providers or spend feed tokens.</p>
+    </section>
 
     <section class="workspace-grid">
       <section class="panel intake-panel">
