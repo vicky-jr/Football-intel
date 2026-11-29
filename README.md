@@ -51,8 +51,8 @@ to predict the next independent outcome.
   `my_selections`, `ai_predictions` and `improve_selections`. They return a source
   fingerprint, extracted text, parsed candidate lines and unresolved content. The image
   endpoint currently performs OCR only; it does not visually identify fixtures or make
-  predictions. These are intake foundations, not deployed AI analysis or durable user
-  submission history.
+  predictions. Authenticated submissions are stored in private account-scoped history
+  with automatic expiry and individual/bulk deletion; original image bytes are never saved.
 - **Stored fixture discovery:** searches provider events with locally persisted market
   snapshots, ranks team/fixture candidates using participant, competition and optional
   kickoff similarity, and returns source IDs, available market/selection IDs, odds evidence
@@ -121,7 +121,7 @@ Auth endpoints: `/api/v1/auth/config`, `/api/v1/auth/register`, `/api/v1/auth/lo
 
 ## Browser workspace
 
-Start the API locally, then open `http://localhost:8000/app` for the initial bet-slip review workspace. It supports written notes and PNG/JPEG/WebP OCR intake, fixture candidate search against locally stored snapshots, exact bookmaker-market-selection review, individual confirmation and all-or-nothing multi-leg mapping resolution. It does not place bets or generate booking codes. AI prediction and AI-assisted selection improvement are shown as not yet available until validated models and their evidence pipelines are implemented. The current workspace is a local engineering MVP; authentication, private multi-user submission history and production deployment are not yet enabled.
+Start the API locally, then open `http://localhost:8000/app` for the initial bet-slip review workspace. It supports written notes and PNG/JPEG/WebP OCR intake, fixture candidate search against locally stored snapshots, exact bookmaker-market-selection review, individual confirmation and all-or-nothing multi-leg mapping resolution. It does not place bets or generate booking codes. AI prediction and AI-assisted selection improvement are shown as not yet available until validated models and their evidence pipelines are implemented. The current workspace is an engineering MVP. Production authentication is available through the account/session foundation, but email verification, password recovery, MFA, deployment hardening and a formal security review are still outstanding.
 
 ## Running locally
 
@@ -134,7 +134,7 @@ python -m pip install -r requirements.txt
 uvicorn app.main:app --reload
 ```
 
-Open `/app` for the browser workspace and `/docs` for the interactive API reference. Screenshot OCR uses Pillow and pytesseract,
+Open `/app` for the browser workspace and `/docs` for the interactive API reference. Authenticated submissions retain extracted text and structured review state for 90 days by default (maximum 200 per account); configure `FOOTBALL_INTEL_SUBMISSION_RETENTION_DAYS` and `FOOTBALL_INTEL_SUBMISSION_MAX_PER_ACCOUNT` to change these defaults. Users can delete one or all saved submissions. Original uploaded image bytes are never stored. Screenshot OCR uses Pillow and pytesseract,
   and also requires the Tesseract executable and suitable language data to be installed on the host.
   The default SQLite database is
 `data/football_intel.sqlite3`. Set `FOOTBALL_INTEL_DB_PATH` to choose another path.
