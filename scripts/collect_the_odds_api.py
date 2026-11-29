@@ -78,14 +78,14 @@ async def run(
             )
 
         estimated = active_provider.estimated_credits_per_sport_scan
-        quota_before = dict(active_active_provider.client.last_response_metadata)
+        quota_before = dict(active_provider.client.last_response_metadata)
         preview: dict[str, Any] = {
-            "provider": active_active_provider.provider_id,
+            "provider": active_provider.provider_id,
             "sport_key": sport_key,
             "sport_title": sport.get("name"),
             "scan_date_utc": scan_date,
-            "regions": list(active_active_provider.regions),
-            "featured_markets": list(active_active_provider.markets),
+            "regions": list(active_provider.regions),
+            "featured_markets": list(active_provider.markets),
             "estimated_credits": estimated,
             "quota_before": quota_before,
             "free_sports_catalogue_request": True,
