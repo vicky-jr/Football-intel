@@ -18,6 +18,8 @@ to predict the next independent outcome.
 
 ## Current capability foundations
 
+- **Installable mobile web app:** the browser workspace has a standalone PWA manifest, app icon and root-scoped service worker. Offline caching is limited to the public app shell; private account/API responses are never cached. Native Android and iOS clients remain future work.
+
 - **Provider-neutral ingestion:** provider registry, bounded async discovery, partial
   failure/coverage-warning reporting and timestamped SQLite market snapshots.
 - **Sportradar Prematch adapter:** documented v2 Books, Sports, Competition, Schedule
