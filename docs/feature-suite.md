@@ -39,6 +39,9 @@ Asian line splitting and provider-specific margin methodology.
 
 ## 4. Backtesting and model evaluation
 
+Implemented foundation: point-in-time feature snapshots are content-hashed and immutable, retain feature/schema versions and source observation timestamps, and reject snapshots or source observations later than the event cutoff. An operator-token-protected API manages snapshots. The append-only model registry stores model scope, training window, feature schema, model card, evaluation summary and SHA-256 artifact digest. New versions are candidate-only; the database rejects in-place mutation. This is metadata governance, not a training pipeline, model execution service, independent validation or promotion workflow.
+
+
 Implemented: timezone-aware chronological split, event-start leakage rejection,
 multiclass Brier score, log loss, calibration bins and expected calibration error.
 
