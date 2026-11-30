@@ -114,3 +114,5 @@
 - No assistant claim without traceable source evidence.
 - No claims to predict independent random outcomes.
 - No guaranteed-win, guaranteed-profit or risk-free language.
+
+- [x] Add deterministic market-batch structural quality audit for missing/duplicate provider IDs, malformed event times, invalid odds and incomplete market structures. It reports severity-coded findings and does not claim source truth or complete market coverage.
