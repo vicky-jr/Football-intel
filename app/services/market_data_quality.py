@@ -134,7 +134,7 @@ def audit_market_batch(
         "provider_id": provider_id.strip(),
         "source_event_id": str(event.get("source_event_id") or "").strip() or None,
         "status": "fail" if error_count else ("review" if warning_count else "pass"),
-        "safe_for_downstream_processing": error_count == 0,
+        "safe_for_downstream_processing": error_count == 0 and warning_count == 0,
         "market_count": len(markets),
         "finding_counts": {"error": error_count, "warning": warning_count},
         "findings": findings,
