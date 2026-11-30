@@ -47,6 +47,7 @@ from app.services.odds_comparison import compare_bookmaker_odds
 from app.services.responsible_gambling import RiskLimits, evaluate_risk
 from app.services.risk_ledger import RiskLedger
 from app.services.specialists import aggregate_specialist_assessments
+from app.services.temporal_model_registry import TemporalModelRegistry
 from app.security import AUTH_REQUIRED
 
 DB_PATH = os.getenv("FOOTBALL_INTEL_DB_PATH", "data/football_intel.sqlite3")
@@ -58,6 +59,7 @@ settlement_rule_registry = PersistentSettlementRuleRegistry(DB_PATH)
 portability_mapping_registry = PortabilityMappingRegistry(DB_PATH)
 booking_code_adapter_registry = BookingCodeAdapterRegistry()
 market_snapshot_store = SQLiteMarketStore(DB_PATH)
+temporal_model_registry = TemporalModelRegistry(DB_PATH)
 submission_store = BetSlipSubmissionStore(
     DB_PATH,
     retention_days=int(os.getenv("FOOTBALL_INTEL_SUBMISSION_RETENTION_DAYS", "90")),
@@ -193,6 +195,84 @@ def cross_provider_event_match(payload: dict[str, Any]):
 def odds_comparison(payload: dict[str, Any]):
     try:
         return compare_bookmaker_odds(payload.get("quotes", []))
+    except ValueError as exc:
+        raise _bad_request(exc) from exc
+
+
+def _require_model_registry_operator(token: str | None) -> None:
+    """Fail closed: model metadata writes are restricted to an operator secret."""
+    expected = os.getenv("FOOTBALL_INTEL_MODEL_REGISTRY_TOKEN", "")
+    if not expected:
+        raise HTTPException(status_code=503, detail="model_registry_operator_token_not_configured")
+    if not token or not secrets.compare_digest(token, expected):
+        raise HTTPException(status_code=403, detail="model_registry_operator_access_required")
+
+
+@router.post("/models/feature-snapshots")
+def create_point_in_time_feature_snapshot(
+    payload: dict[str, Any],
+    x_model_registry_token: str | None = Header(default=None),
+):
+    _require_model_registry_operator(x_model_registry_token)
+    try:
+        return temporal_model_registry.create_feature_snapshot(payload)
+    except ValueError as exc:
+        raise _bad_request(exc) from exc
+
+
+@router.get("/models/feature-snapshots")
+def list_point_in_time_feature_snapshots(
+    entity_type: str | None = None,
+    entity_id: str | None = None,
+    limit: int = Query(default=100, ge=1, le=500),
+    x_model_registry_token: str | None = Header(default=None),
+):
+    _require_model_registry_operator(x_model_registry_token)
+    try:
+        return {"snapshots": temporal_model_registry.list_feature_snapshots(
+            entity_type=entity_type, entity_id=entity_id, limit=limit
+        )}
+    except ValueError as exc:
+        raise _bad_request(exc) from exc
+
+
+@router.get("/models/feature-snapshots/{snapshot_id}")
+def get_point_in_time_feature_snapshot(
+    snapshot_id: str,
+    x_model_registry_token: str | None = Header(default=None),
+):
+    _require_model_registry_operator(x_model_registry_token)
+    try:
+        return temporal_model_registry.get_feature_snapshot(snapshot_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="feature snapshot not found") from exc
+
+
+@router.post("/models/registry")
+def register_model_version(
+    payload: dict[str, Any],
+    x_model_registry_token: str | None = Header(default=None),
+):
+    _require_model_registry_operator(x_model_registry_token)
+    try:
+        return temporal_model_registry.register_model_version(payload)
+    except ValueError as exc:
+        raise _bad_request(exc) from exc
+
+
+@router.get("/models/registry")
+def list_registered_model_versions(
+    sport: str | None = None,
+    market_family: str | None = None,
+    task: str | None = None,
+    limit: int = Query(default=100, ge=1, le=500),
+    x_model_registry_token: str | None = Header(default=None),
+):
+    _require_model_registry_operator(x_model_registry_token)
+    try:
+        return {"models": temporal_model_registry.list_model_versions(
+            sport=sport, market_family=market_family, task=task, limit=limit
+        )}
     except ValueError as exc:
         raise _bad_request(exc) from exc
 
