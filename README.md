@@ -18,6 +18,8 @@ to predict the next independent outcome.
 
 ## Current capability foundations
 
+- **Temporal model foundations:** immutable, content-hashed point-in-time feature snapshots retain event cutoff and source observation timestamps. A versioned model registry stores model cards, feature schema versions and artifact digests. New versions are candidate-only; promotion, training, prediction and calibration remain separate unimplemented release gates.
+
 - **Provider-neutral ingestion:** provider registry, bounded async discovery, partial
   failure/coverage-warning reporting and timestamped SQLite market snapshots.
 - **Sportradar Prematch adapter:** documented v2 Books, Sports, Competition, Schedule
