@@ -1559,7 +1559,7 @@
   "use strict";
   if (!("serviceWorker" in navigator)) return;
   window.addEventListener("load", () => {
-    navigator.serviceWorker.register("/static/sw.js", { scope: "/" }).catch(() => {
+    navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => {
       // The online application remains fully usable when offline support is unavailable.
     });
   });
