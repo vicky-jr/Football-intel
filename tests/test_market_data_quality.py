@@ -72,7 +72,7 @@ def test_missing_source_price_and_empty_market_require_review():
     })
     result = audit_market_batch(provider_id="p", event=valid_event(), markets=markets)
     assert result["status"] == "review"
-    assert result["safe_for_downstream_processing"] is True
+    assert result["safe_for_downstream_processing"] is False
     codes = {f["code"] for f in result["findings"]}
     assert {"odds_missing", "selections_empty"} <= codes
 
