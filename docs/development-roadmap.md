@@ -71,7 +71,9 @@
 ### 4. Models and AI research
 - [x] Add an opt-in, provider-neutral AI Research Council API with independent reviewer roles, free-only OpenRouter routing, operator-confirmed Gemini free-tier access, optional local Ollama and manually supplied external reviews. Cloud processing requires explicit per-request consent; review packets are not persisted and model agreement is not treated as a calibrated probability.
 - [x] Build the authenticated browser research console for assembling evidence packets, selecting available reviewers, pasting manual opinions, giving per-request cloud consent and comparing independent AI outputs. Local development sign-in is optional for the rest of the workspace; the AI API remains account-scoped.
-- Create immutable point-in-time feature snapshots and a versioned model registry.
+- [x] Create immutable, content-hashed point-in-time feature snapshots with event-time/source-time leakage guards and an operator-protected API.
+- [x] Create an append-only model-version registry with model cards, feature-schema versions, artifact digests and candidate-only initial lifecycle status.
+- Build reproducible training runs, evaluation-run records and independent model-promotion review; registry metadata is not evidence that a model is trained or validated.
 - Build sport/market-specific baselines and walk-forward evaluation.
 - Add probability calibration, subgroup metrics, drift monitoring and independent review.
 - Deploy specialist agents only when their data scope and performance are validated.
