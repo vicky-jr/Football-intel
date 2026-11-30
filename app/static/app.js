@@ -1552,3 +1552,15 @@
   loadConnections();
   refreshAccount();
 })();
+
+
+// Installable app shell: cache only public static assets, never private API responses.
+(() => {
+  "use strict";
+  if (!("serviceWorker" in navigator)) return;
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("/static/sw.js", { scope: "/" }).catch(() => {
+      // The online application remains fully usable when offline support is unavailable.
+    });
+  });
+})();
