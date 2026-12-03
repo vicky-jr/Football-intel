@@ -133,6 +133,55 @@ async def inspect_access(
             None,
         )
         coverage_summary = _raw_coverage_summary(coverage)
+        regional_bookmaker_directory = [
+            {
+                "source_book_id": str(item.get("key")),
+                "source_book_name": str(item.get("title") or item.get("name") or item.get("key")),
+            }
+            for item in books
+            if isinstance(item, dict) and item.get("key")
+        ]
+        def normalized(value: Any) -> str:
+            return "".join(character for character in str(value).casefold() if character.isalnum())
+
+        target_bookmakers = {"sportybet": ("sportybet", "sporty bet"), "bet9ja": ("bet9ja", "bet 9ja")}
+        keyed_rows = (
+            coverage.get("products", {}).get("raw", {}).get("bookmakers", [])
+            if isinstance(coverage.get("products"), dict)
+            and isinstance(coverage.get("products", {}).get("raw"), dict)
+            else []
+        )
+        target_presence = {}
+        for target, aliases in target_bookmakers.items():
+            regional_matches = [
+                row for row in regional_bookmaker_directory
+                if normalized(row["source_book_name"]) in {normalized(alias) for alias in aliases}
+                or normalized(row["source_book_id"]) in {normalized(alias) for alias in aliases}
+            ]
+            keyed_matches = []
+            for row in keyed_rows if isinstance(keyed_rows, list) else []:
+                if not isinstance(row, dict):
+                    continue
+                source_name = row.get("title") or row.get("name") or row.get("key")
+                source_key = row.get("key")
+                candidates = {normalized(source_name), normalized(source_key)}
+                if any(normalized(alias) in candidates for alias in aliases):
+                    keyed_matches.append({
+                        "source_book_id": str(source_key),
+                        "source_book_name": str(source_name),
+                    })
+            target_presence[target] = {
+                "regional_directory": "listed" if regional_matches else "not_listed",
+                "keyed_raw_coverage": "observed" if keyed_matches else "not_observed",
+                "regional_matches": regional_matches,
+                "keyed_matches": keyed_matches,
+                "interpretation": (
+                    "Observed in the authenticated key's raw coverage."
+                    if keyed_matches else
+                    "Not observed in this key's Nigeria raw coverage. This does not prove "
+                    "the operator is unavailable in every OddsRelay product or region."
+                ),
+            }
         return {
             "authenticated": True,
             "provider": active_provider.provider_id,
@@ -151,6 +200,8 @@ async def inspect_access(
                 if region_record else None
             ),
             "regional_bookmakers_discovered": len(books),
+            "regional_bookmaker_directory": regional_bookmaker_directory,
+            "priority_bookmaker_presence": target_presence,
             "catalogue_sport_groups_discovered": len(catalogue_groups),
             "competition_keys_discovered": len(active_provider._catalogue_by_key),
             "key_scope_raw_coverage": coverage_summary,
