@@ -37,7 +37,7 @@ def comparison_rows():
 
 def test_models_are_compared_on_identical_verified_event_market_intersection():
     rows = comparison_rows()
-    rows.append({**rows[0], "model_id": "model-c", "model_version": "1.0", "canonical_event_id": "event-extra"})
+    rows.append({**rows[0], "canonical_event_id": "event-extra"})
     result = compare_model_forecasts(rows, class_order=["home", "draw", "away"])
     assert result["status"] == "compared"
     assert result["common_sample_size"] == 5
@@ -55,8 +55,11 @@ def test_unverified_forecasts_are_excluded_from_model_comparison():
 
 
 def test_comparison_reports_insufficient_common_data_instead_of_claiming_win():
+    rows = comparison_rows()
+    partial = [row for row in rows if row["model_id"] == "model-a"]
+    partial += [row for row in rows if row["model_id"] == "model-b"][:2]
     result = compare_model_forecasts(
-        comparison_rows()[:4],
+        partial,
         class_order=["home", "draw", "away"],
         minimum_common_events=5,
     )
