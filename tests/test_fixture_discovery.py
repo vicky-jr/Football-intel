@@ -1,8 +1,11 @@
+from dataclasses import asdict
 from datetime import datetime, timezone
 
 from app.providers.base import ProviderEvent, ProviderMarket, ProviderSelection
 from app.services.fixture_discovery import search_stored_fixture_candidates
 from app.services.market_inventory import EventMarketSnapshot
+from app.services.market_data_quality import audit_market_batch
+from app.services.ingestion import IngestionReport
 from app.services.sqlite_store import SQLiteMarketStore
 
 
@@ -36,6 +39,12 @@ def add_fixture(store, *, provider="feed-a", event_id="event-1",
         ],
         source_book_id="book-1", source_book_name="Example Book",
     )
+    snapshot_markets = [asdict(market)]
+    audit = audit_market_batch(
+        provider_id=provider,
+        event={"source_event_id": event_id, "sport": "football", "name": name, "start_time": start},
+        markets=snapshot_markets,
+    )
     store.record_snapshot(
         EventMarketSnapshot(
             provider=provider, source_event_id=event_id,
@@ -44,6 +53,16 @@ def add_fixture(store, *, provider="feed-a", event_id="event-1",
         ),
         f"scan-{provider}-{event_id}",
     )
+    report = IngestionReport(
+        provider=provider, scan_date="2026-11-28",
+        started_at=datetime.fromisoformat(captured.replace("Z", "+00:00")),
+    )
+    report.completed_at = datetime.fromisoformat(captured.replace("Z", "+00:00"))
+    report.data_quality_audits = [audit]
+    report.quality_passed_events = 1 if audit["status"] == "pass" else 0
+    report.quality_review_events = 1 if audit["status"] == "review" else 0
+    report.quality_failed_events = 1 if audit["status"] == "fail" else 0
+    store.finish_scan(f"scan-{provider}-{event_id}", report)
 
 
 def test_fixture_search_returns_ranked_candidate_with_stored_market_evidence(tmp_path):
@@ -117,3 +136,27 @@ def test_fixture_search_empty_database_is_honest_and_validates_query(tmp_path):
     assert result["candidates"] == []
     with pytest.raises(ValueError):
         search_stored_fixture_candidates(store=store, event_description=" ")
+
+
+
+def test_fixture_discovery_excludes_snapshots_without_quality_pass(tmp_path):
+    import json
+    store = SQLiteMarketStore(tmp_path / "fixtures.sqlite3")
+    add_fixture(store)
+    with store._connection() as connection:
+        row = connection.execute(
+            "SELECT report_json FROM scan_runs WHERE scan_id = ?",
+            ("scan-feed-a-event-1",),
+        ).fetchone()
+        report = json.loads(row["report_json"])
+        report["data_quality_audits"][0]["status"] = "review"
+        report["data_quality_audits"][0]["safe_for_downstream_processing"] = False
+        connection.execute(
+            "UPDATE scan_runs SET report_json = ? WHERE scan_id = ?",
+            (json.dumps(report), "scan-feed-a-event-1"),
+        )
+    result = search_stored_fixture_candidates(
+        store=store, event_description="Arsenal v Chelsea", now=NOW,
+    )
+    assert result["candidate_count"] == 0
+    assert result["quality_excluded_count"] == 1
