@@ -508,3 +508,43 @@ def test_integrations_status_does_not_equate_a_key_with_live_access(monkeypatch)
  assert all(item["complete_market_coverage"] == "not_established" for item in body["integrations"])
  assert "configured-but-not-connected" not in str(body)
  assert "third-key-must-not-leak" not in str(body)
+
+
+
+def test_model_comparison_api_uses_verified_common_sample_only():
+ forecasts = []
+ for model_id, version, confidence in [("baseline", "1", 0.60), ("candidate", "2", 0.65)]:
+  for index, outcome in enumerate(["home", "away", "draw", "home", "away"]):
+   probabilities = {
+    "home": confidence if outcome == "home" else (1-confidence)/2,
+    "draw": confidence if outcome == "draw" else (1-confidence)/2,
+    "away": confidence if outcome == "away" else (1-confidence)/2,
+   }
+   forecasts.append({
+    "model_id": model_id,
+    "model_version": version,
+    "canonical_event_id": f"event-{index}",
+    "event_start": f"2026-12-{index+1:02d}T18:00:00Z",
+    "predicted_at": f"2026-12-{index+1:02d}T10:00:00Z",
+    "market_key": "three_way_result",
+    "selection_key": "full_time",
+    "probabilities": probabilities,
+    "outcome": outcome,
+    "outcome_verified": True,
+   })
+ forecasts.append({**forecasts[0], "model_id": "baseline", "canonical_event_id": "not-verified", "outcome_verified": False})
+ response = client.post("/api/v1/models/compare", json={
+  "forecasts": forecasts, "class_order": ["home", "draw", "away"],
+  "minimum_common_events": 5,
+ })
+ assert response.status_code == 200
+ body = response.json()
+ assert body["status"] == "compared"
+ assert body["common_sample_size"] == 5
+ assert body["rejected_unverified_count"] == 1
+ assert len(body["paired_deltas"]) == 1
+
+
+def test_model_comparison_api_rejects_missing_class_order():
+ response = client.post("/api/v1/models/compare", json={"forecasts": []})
+ assert response.status_code == 422
