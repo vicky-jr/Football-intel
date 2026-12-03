@@ -555,3 +555,21 @@ def test_model_registry_endpoints_fail_closed_without_operator_token(monkeypatch
  response = client.get("/api/v1/models/registry")
  assert response.status_code == 503
  assert response.json()["detail"] == "model_registry_operator_token_not_configured"
+
+
+def test_odds_movement_api_fails_closed_when_snapshot_has_no_quality_audit(monkeypatch):
+ from app import main as main_module
+
+ class StoreWithoutAudit:
+  def snapshots_for_event(self, provider, event_id, limit=1):
+   return [{"scan_id": "scan-missing", "captured_at": "2026-12-03T10:00:00Z", "markets": []}]
+  def scan_history(self, limit=500):
+   return []
+  def selection_price_history(self, *args, **kwargs):
+   raise AssertionError("unverified snapshot must not reach price history")
+
+ monkeypatch.setattr(main_module, "market_store", StoreWithoutAudit())
+ response = client.get("/api/v1/providers/feed-a/events/event-1/markets/market-1/selections/home/movement")
+ assert response.status_code == 200
+ assert response.json()["status"] == "blocked_market_data_quality"
+ assert response.json()["observations"] == []
