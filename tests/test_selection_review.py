@@ -343,3 +343,40 @@ def test_multi_leg_confirmation_waits_until_every_leg_is_confirmed(tmp_path):
     )
     assert result["status"] == "awaiting_user_confirmation"
     assert result["canonical_legs"] is None
+
+
+
+def test_selection_review_fails_closed_when_quality_audit_is_missing(tmp_path):
+    store = _store_with_snapshot(tmp_path)
+    with store._connection() as connection:
+        connection.execute("DELETE FROM scan_runs")
+    result = preview_stored_market_selection(
+        store=store, provider_id="feed-a", source_event_id="event-1",
+        source_market_id="market-1", source_selection_id="home",
+        source_book_id="book-1", now=NOW,
+    )
+    assert result["status"] == "blocked_market_data_quality"
+    assert result["selection"] is None
+    assert result["quality_audit"]["safe_for_downstream_processing"] is False
+
+
+def test_selection_review_blocks_snapshot_with_quality_warnings(tmp_path):
+    store = _store_with_snapshot(tmp_path)
+    with store._connection() as connection:
+        row = connection.execute(
+            "SELECT report_json FROM scan_runs WHERE scan_id LIKE 'scan-active-%'"
+        ).fetchone()
+        import json
+        report = json.loads(row["report_json"])
+        report["data_quality_audits"][0]["status"] = "review"
+        report["data_quality_audits"][0]["safe_for_downstream_processing"] = False
+        connection.execute(
+            "UPDATE scan_runs SET report_json = ? WHERE scan_id LIKE 'scan-active-%'",
+            (json.dumps(report),),
+        )
+    result = preview_stored_market_selection(
+        store=store, provider_id="feed-a", source_event_id="event-1",
+        source_market_id="market-1", source_selection_id="home",
+        source_book_id="book-1", now=NOW,
+    )
+    assert result["status"] == "blocked_market_data_quality"
