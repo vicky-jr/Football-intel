@@ -336,6 +336,14 @@ def test_confirm_stored_fixture_selection_api_requires_fresh_evidence_and_explic
       "selections": [{"source_selection_id": "home", "name": "Arsenal", "odds_decimal": 1.85}],
      }],
     }]
+   def scan_history(self, limit=500):
+    return [{"scan_id": "api-review-scan", "report": {"data_quality_audits": [{
+     "source_event_id": "event-1", "status": "pass", "safe_for_downstream_processing": True,
+    }]}}]
+   def scan_history(self, limit=500):
+    return [{"scan_id": "batch-scan", "report": {"data_quality_audits": [{
+     "source_event_id": "event-1", "status": "pass", "safe_for_downstream_processing": True,
+    }]}}]
    def event_sport(self, provider, event_id):
     return "football"
   class VerifiedRegistry:
