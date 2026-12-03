@@ -16,7 +16,7 @@ def test_the_odds_api_catalogue_and_odds_response_preserve_bookmakers_markets_an
         "id": "odds-event-1",
         "sport_key": "soccer_epl",
         "sport_title": "EPL",
-        "commence_time": "2026-12-01T19:00:00Z",
+        "commence_time": "2026-12-04T19:00:00Z",
         "home_team": "Arsenal",
         "away_team": "Chelsea",
         "bookmakers": [
@@ -97,8 +97,8 @@ def test_the_odds_api_catalogue_and_odds_response_preserve_bookmakers_markets_an
             assert params["markets"] == ["h2h,spreads"]
             assert params["oddsFormat"] == ["decimal"]
             assert params["dateFormat"] == ["iso"]
-            assert params["commenceTimeFrom"] == ["2026-12-01T00:00:00Z"]
-            assert params["commenceTimeTo"] == ["2026-12-01T23:59:59Z"]
+            assert params["commenceTimeFrom"] == ["2026-12-04T00:00:00Z"]
+            assert params["commenceTimeTo"] == ["2026-12-04T23:59:59Z"]
             assert params["includeSids"] == ["true"]
             assert params["includeBetLimits"] == ["true"]
             return httpx.Response(
@@ -122,7 +122,7 @@ def test_the_odds_api_catalogue_and_odds_response_preserve_bookmakers_markets_an
         try:
             sports = await provider.list_sports()
             competitions = await provider.list_competitions("soccer_epl")
-            events = await provider.list_events("soccer_epl", "2026-12-01")
+            events = await provider.list_events("soccer_epl", "2026-12-04")
             markets = await provider.get_event_markets(events[0], "featured:h2h,spreads;regions:eu,uk")
             result = (
                 provider.estimated_credits_per_sport_scan,
@@ -220,8 +220,8 @@ def test_the_odds_api_rejects_missing_keys_unsafe_sport_keys_and_invalid_scope(m
         with pytest.raises(ValueError, match="sport key"):
             asyncio.run(client.get_odds(
                 "../admin", regions=("eu",), markets=("h2h",),
-                commence_from="2026-12-01T00:00:00Z",
-                commence_to="2026-12-01T23:59:59Z",
+                commence_from="2026-12-04T00:00:00Z",
+                commence_to="2026-12-04T23:59:59Z",
             ))
     finally:
         asyncio.run(client.close())
