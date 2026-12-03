@@ -173,6 +173,7 @@ def test_evaluation_view_includes_only_verified_non_disputed_outcomes(tmp_path):
         verified=True,
     )
     assert len(store.list_evaluable_forecasts()) == 1
+    assert store.list_evaluable_forecasts()[0]["outcome_verified"] is True
 
     record(store, forecast_id="forecast-2", canonical_event_id="event-2")
     store.record_outcome(
