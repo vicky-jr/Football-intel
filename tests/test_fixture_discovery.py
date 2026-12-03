@@ -136,3 +136,27 @@ def test_fixture_search_empty_database_is_honest_and_validates_query(tmp_path):
     assert result["candidates"] == []
     with pytest.raises(ValueError):
         search_stored_fixture_candidates(store=store, event_description=" ")
+
+
+
+def test_fixture_discovery_excludes_snapshots_without_quality_pass(tmp_path):
+    import json
+    store = SQLiteMarketStore(tmp_path / "fixtures.sqlite3")
+    add_fixture(store)
+    with store._connection() as connection:
+        row = connection.execute(
+            "SELECT report_json FROM scan_runs WHERE scan_id = ?",
+            ("scan-feed-a-event-1",),
+        ).fetchone()
+        report = json.loads(row["report_json"])
+        report["data_quality_audits"][0]["status"] = "review"
+        report["data_quality_audits"][0]["safe_for_downstream_processing"] = False
+        connection.execute(
+            "UPDATE scan_runs SET report_json = ? WHERE scan_id = ?",
+            (json.dumps(report), "scan-feed-a-event-1"),
+        )
+    result = search_stored_fixture_candidates(
+        store=store, event_description="Arsenal v Chelsea", now=NOW,
+    )
+    assert result["candidate_count"] == 0
+    assert result["quality_excluded_count"] == 1
