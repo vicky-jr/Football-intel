@@ -118,3 +118,12 @@
 - No guaranteed-win, guaranteed-profit or risk-free language.
 
 - [x] Add deterministic market-batch structural quality audit for missing/duplicate provider IDs, malformed event times, invalid odds and incomplete market structures; run it automatically during ingestion and persist per-event findings/status in scan history. Raw observations remain preserved for diagnosis; reviewed/failed batches are marked unsafe in scan history. Enforcing that status at every downstream read/decision endpoint remains follow-up work.
+
+
+- [x] Persist immutable point-in-time feature snapshots and versioned model metadata behind an operator token.
+- [x] Record forecasts and outcomes in an append-only provenance ledger; only verified, non-disputed outcomes enter evaluation.
+- [x] Compare models on identical verified event/market samples using existing Brier, log-loss and calibration metrics.
+- [x] Enforce persisted market-quality passes before fixture discovery, selection review, odds-history and stored destination-offer workflows.
+- [ ] Add account-scoped ledger APIs after tenant ownership and authorization design.
+- [ ] Implement model training, prospective validation, calibration monitoring and carefully controlled promotion.
+- [ ] Complete the endpoint-wide quality-gate coverage audit for any new market consumers.
