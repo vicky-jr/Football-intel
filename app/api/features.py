@@ -161,10 +161,11 @@ def feature_catalogue():
             "opt-in AI research council with local Ollama, free-only OpenRouter, operator-confirmed Gemini free tier, and manually supplied external reviews",
             "observable bookmaker behaviour summaries",
             "evidence confidence and abstention gate",
-            "deterministic provider market-batch structural quality audit",
+            "deterministic provider market-batch structural quality audit integrated into ingestion scan history",
             "analyst projects, notes and watchlists",
         ],
         "integration_gaps": [
+            "enforce a quality-pass gate at every downstream market retrieval and decision endpoint; current ingestion audits persist eligibility metadata but do not yet block every reader",
             "verified live bookmaker feeds and official result sources",
             "host-installed Tesseract runtime, OCR language tuning and consent workflow",
             "visual fixture understanding, validated AI prediction and selection-improvement execution from user images or notes",
