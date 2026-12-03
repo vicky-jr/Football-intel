@@ -223,6 +223,7 @@ def feature_catalogue():
             "authenticated manual correction/replacement controls and destination-offer review UI",
             "deployed sport/market prediction models with prospective validation",
             "training, inference, calibration monitoring and controlled model promotion",
+            "automated authorised official-results ingestion and adjudication for verified outcome recording",
             "tenant-isolated prediction-ledger API and account-scoped model evidence access",
             "notification delivery and persisted alert preferences",
             "user authentication and tenant isolation",
