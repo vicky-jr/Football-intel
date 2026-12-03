@@ -371,6 +371,12 @@ def one_provider_health(
     return report["providers"][provider_id]
 
 
+@app.get("/api/v1/coverage/bookmakers")
+def bookmaker_market_coverage():
+    """Return bookmaker/sport/market observations from persisted snapshots."""
+    return market_store.bookmaker_market_coverage_report()
+
+
 @app.get("/api/v1/coverage")
 def coverage():
     """Return persisted market-observation coverage by provider."""
