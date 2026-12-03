@@ -57,6 +57,8 @@ def test_forecast_rejects_temporal_leakage_and_naive_timestamps(tmp_path):
     store = ledger(tmp_path)
     with pytest.raises(ValueError, match="leakage"):
         record(store, predicted_at="2026-12-01T19:00:00Z")
+    with pytest.raises(ValueError, match="strictly before"):
+        record(store, predicted_at="2026-12-01T18:00:00Z")
     with pytest.raises(ValueError, match="timezone"):
         record(store, predicted_at="2026-12-01T10:00:00")
 
