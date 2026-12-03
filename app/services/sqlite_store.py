@@ -324,6 +324,90 @@ class SQLiteMarketStore:
                 ],
             )
 
+    def bookmaker_market_coverage_report(self) -> dict[str, Any]:
+        """Summarize bookmaker/sport/market observations actually persisted.
+
+        This is positive evidence from collected snapshots only. Missing rows do
+        not establish that a bookmaker or market is unsupported or unavailable.
+        """
+        with self._connection() as connection:
+            rows = connection.execute(
+                """
+                SELECT s.provider, s.source_event_id, s.captured_at, s.markets_json,
+                       e.sport, e.competition
+                FROM market_snapshots AS s
+                LEFT JOIN provider_events AS e
+                  ON e.provider = s.provider
+                 AND e.source_event_id = s.source_event_id
+                ORDER BY s.captured_at
+                """
+            ).fetchall()
+
+        coverage: dict[tuple[str, str, str, str, str], dict[str, Any]] = {}
+        for row in rows:
+            markets = json.loads(row["markets_json"])
+            if not isinstance(markets, list):
+                continue
+            for market in markets:
+                if not isinstance(market, dict):
+                    continue
+                book_id = market.get("source_book_id")
+                book_name = market.get("source_book_name")
+                if not book_id:
+                    continue
+                market_id = market.get("source_market_id")
+                market_name = market.get("name")
+                key = (
+                    str(row["provider"]), str(book_id), str(row["sport"] or "unknown"),
+                    str(market_id or "unknown"), str(market.get("period") or ""),
+                )
+                item = coverage.setdefault(
+                    key,
+                    {
+                        "provider": key[0],
+                        "source_book_id": key[1],
+                        "source_book_name": str(book_name or book_id),
+                        "sport": key[2],
+                        "competition": row["competition"],
+                        "source_market_id": key[3] if key[3] != "unknown" else None,
+                        "market_name": str(market_name or market_id or "unknown"),
+                        "period": key[4] or None,
+                        "event_ids": set(),
+                        "observation_count": 0,
+                        "selection_observations": 0,
+                        "last_observed_at": None,
+                    },
+                )
+                item["event_ids"].add(str(row["source_event_id"]))
+                item["observation_count"] += 1
+                selections = market.get("selections")
+                if isinstance(selections, list):
+                    item["selection_observations"] += len(selections)
+                item["last_observed_at"] = row["captured_at"]
+
+        rows_out = []
+        for item in coverage.values():
+            event_ids = item.pop("event_ids")
+            item["events_observed"] = len(event_ids)
+            item["evidence_status"] = "observed_in_persisted_snapshots"
+            rows_out.append(item)
+        rows_out.sort(
+            key=lambda item: (
+                item["provider"], item["source_book_name"].casefold(),
+                item["sport"], item["market_name"].casefold(),
+            )
+        )
+        return {
+            "basis": "persisted_provider_market_snapshots",
+            "interpretation": (
+                "Rows prove only that these bookmaker/sport/market observations "
+                "were present in stored snapshots. Absence is not proof of lack "
+                "of support or current unavailability."
+            ),
+            "observation_group_count": len(rows_out),
+            "observations": rows_out,
+        }
+
     def coverage_report(self) -> dict[str, Any]:
         with self._connection() as connection:
             rows = connection.execute(
