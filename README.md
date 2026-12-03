@@ -388,3 +388,10 @@ server-side secret presence (never secret values), locally persisted scan summar
 provider health records and the global bookmaker candidate directory. Its status
 endpoint makes no external provider calls. A configured key is not treated as proof
 of entitlement or commercial data rights, and directory presence is not live access.
+
+- **Market data quality audit:** deterministic checks run on provider market batches
+  during ingestion and through a review endpoint. Severity-coded findings and
+  per-event statuses are persisted in scan history. Raw observations are retained even
+  when a batch needs review; downstream enforcement of the audit status is still being
+  implemented. Passing the structural audit does not prove source
+  authenticity, settlement correctness or complete bookmaker market coverage.

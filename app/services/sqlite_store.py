@@ -292,6 +292,10 @@ class SQLiteMarketStore:
             "market_snapshots_recorded": report.market_snapshots_recorded,
             "markets_received": report.markets_received,
             "selections_received": report.selections_received,
+            "quality_passed_events": report.quality_passed_events,
+            "quality_review_events": report.quality_review_events,
+            "quality_failed_events": report.quality_failed_events,
+            "data_quality_audits": report.data_quality_audits,
             "failures": [asdict(failure) for failure in report.failures],
             "coverage_warnings": list(report.coverage_warnings),
         }

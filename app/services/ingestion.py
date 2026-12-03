@@ -19,6 +19,7 @@ import httpx
 from app.providers.base import OddsProvider, ProviderEvent
 from app.providers.registry import ProviderRegistry
 from app.services.market_inventory import MarketInventory
+from app.services.market_data_quality import audit_market_batch
 from app.services.sqlite_store import SQLiteMarketStore
 
 T = TypeVar("T")
@@ -48,6 +49,10 @@ class IngestionReport:
     selections_received: int = 0
     failures: list[ScanFailure] = field(default_factory=list)
     coverage_warnings: list[str] = field(default_factory=list)
+    data_quality_audits: list[dict[str, Any]] = field(default_factory=list)
+    quality_passed_events: int = 0
+    quality_review_events: int = 0
+    quality_failed_events: int = 0
 
     @property
     def complete(self) -> bool:
@@ -350,6 +355,52 @@ class IngestionOrchestrator:
                 )
                 if markets is None:
                     return
+                audit = audit_market_batch(
+                    provider_id=provider.provider_id,
+                    event={
+                        "source_event_id": event.source_event_id,
+                        "sport": event.sport,
+                        "name": event.name,
+                        "start_time": event.start_time,
+                    },
+                    markets=[
+                        {
+                            "source_market_id": market.source_market_id,
+                            "name": market.name,
+                            "selections": [
+                                {
+                                    "source_selection_id": selection.source_selection_id,
+                                    "name": selection.name,
+                                    "odds_decimal": selection.odds_decimal,
+                                }
+                                for selection in market.selections
+                            ],
+                        }
+                        for market in markets
+                    ],
+                )
+                report.data_quality_audits.append({
+                    "provider": provider.provider_id,
+                    "source_event_id": event.source_event_id,
+                    "status": audit["status"],
+                    "safe_for_downstream_processing": audit["safe_for_downstream_processing"],
+                    "finding_counts": audit["finding_counts"],
+                    "findings": audit["findings"],
+                })
+                if audit["status"] == "pass":
+                    report.quality_passed_events += 1
+                elif audit["status"] == "review":
+                    report.quality_review_events += 1
+                    report.failures.append(ScanFailure(
+                        "data_quality", event.source_event_id,
+                        f"Market batch requires review: {audit['finding_counts']['warning']} warning(s).",
+                    ))
+                else:
+                    report.quality_failed_events += 1
+                    report.failures.append(ScanFailure(
+                        "data_quality", event.source_event_id,
+                        f"Market batch failed structural checks: {audit['finding_counts']['error']} error(s).",
+                    ))
                 try:
                     snapshot = self.inventory.record_markets(event, markets)
                 except Exception as exc:

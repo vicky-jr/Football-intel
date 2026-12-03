@@ -40,6 +40,7 @@ from app.api.bookmakers import bookmaker_directory
 from app.services.ocr import TesseractBetSlipOCR
 from app.services.bookmaker_intelligence import summarize_bookmaker_behaviour
 from app.services.confidence import assess_evidence_confidence
+from app.services.market_data_quality import audit_market_batch
 from app.services.event_matching import match_events
 from app.services.game_lab import analyse_game_rounds, verify_seed_commitment
 from app.services.historical_results import HistoricalResultsStore
@@ -160,9 +161,11 @@ def feature_catalogue():
             "opt-in AI research council with local Ollama, free-only OpenRouter, operator-confirmed Gemini free tier, and manually supplied external reviews",
             "observable bookmaker behaviour summaries",
             "evidence confidence and abstention gate",
+            "deterministic provider market-batch structural quality audit integrated into ingestion scan history",
             "analyst projects, notes and watchlists",
         ],
         "integration_gaps": [
+            "enforce a quality-pass gate at every downstream market retrieval and decision endpoint; current ingestion audits persist eligibility metadata but do not yet block every reader",
             "verified live bookmaker feeds and official result sources",
             "host-installed Tesseract runtime, OCR language tuning and consent workflow",
             "visual fixture understanding, validated AI prediction and selection-improvement execution from user images or notes",
@@ -173,6 +176,22 @@ def feature_catalogue():
             "native bookmaker-specific booking-code decoders/encoders and independent validation; third-party provider integration requires an API key and explicit per-request consent",
         ],
     }
+
+
+@router.post("/data-quality/market-batch")
+def audit_provider_market_batch(payload: dict[str, Any]):
+    """Audit a supplied provider batch; this does not verify source truth or coverage."""
+    try:
+        markets = payload["markets"]
+        if not isinstance(markets, list) or len(markets) > 500:
+            raise ValueError("markets must be a list with at most 500 entries")
+        return audit_market_batch(
+            provider_id=payload["provider_id"],
+            event=payload["event"],
+            markets=markets,
+        )
+    except (KeyError, TypeError, ValueError) as exc:
+        raise _bad_request(ValueError(str(exc))) from exc
 
 
 @router.post("/events/match")

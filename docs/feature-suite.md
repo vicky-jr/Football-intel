@@ -249,3 +249,19 @@ correction UI to current global fixture inventory, add event reschedule/neutral 
 multi-leg ambiguity workflows, and refresh quotes before any final bookmaker slip review.
 Search results cover only fixtures present in local persisted provider snapshots.
 
+## 15. Provider market-batch data quality
+
+Implemented foundation: a deterministic structural audit checks event identity and
+sport fields, timezone-aware start times, market and selection structure, duplicate
+provider-native IDs, and finite decimal prices. It runs both through
+`POST /api/v1/data-quality/market-batch` and automatically on each provider event-market
+batch during ingestion. Findings, per-event pass/review/fail status and counts are
+included in persisted scan history. Raw observations are retained for diagnosis even
+when a batch requires review; a warning or error marks the scan partial and records the
+batch as unsafe. Enforcing that status at every downstream read/decision endpoint remains
+follow-up work.
+
+The audit is deliberately limited: it cannot prove that a provider is truthful, that
+an event or participant is correctly identified, that market settlement semantics are
+correct, or that a bookmaker's full market inventory was returned. Those remain separate
+verification gates. A passing structural audit is not a prediction or a confidence score.

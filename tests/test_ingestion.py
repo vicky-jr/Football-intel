@@ -31,10 +31,10 @@ class MockProvider:
         assert competition_id == "league-1"
         assert date == "2026-11-28"
         return [
-            ProviderEvent("mock", "event-1", "football", "league-1", "A v B", None, "scheduled"),
+            ProviderEvent("mock", "event-1", "football", "league-1", "A v B", "2026-11-28T12:00:00+00:00", "scheduled"),
             # Duplicate delivery should be scanned once per provider/event in this run.
-            ProviderEvent("mock", "event-1", "football", "league-1", "A v B", None, "scheduled"),
-            ProviderEvent("mock", "event-2", "football", "league-1", "C v D", None, "scheduled"),
+            ProviderEvent("mock", "event-1", "football", "league-1", "A v B", "2026-11-28T12:00:00+00:00", "scheduled"),
+            ProviderEvent("mock", "event-2", "football", "league-1", "C v D", "2026-11-28T13:00:00+00:00", "scheduled"),
         ]
 
     async def get_event_markets(self, event, package):
@@ -96,6 +96,11 @@ def test_scan_discovers_and_preserves_all_returned_markets():
     assert report.market_snapshots_recorded == 2
     assert report.markets_received == 2
     assert report.selections_received == 2
+    assert report.quality_passed_events == 2
+    assert report.quality_review_events == 0
+    assert report.quality_failed_events == 0
+    assert len(report.data_quality_audits) == 2
+    assert all(item["safe_for_downstream_processing"] for item in report.data_quality_audits)
     assert provider.market_calls["event-1"] == 2
     assert len(inventory.snapshots_for_event("mock", "event-1")) == 1
     assert inventory.snapshots_for_event("mock", "event-1")[0].markets[0].classified is False
@@ -349,3 +354,30 @@ def test_scan_counts_bookmakers_observed_inside_event_markets_when_no_book_list_
     assert report.complete
     assert report.books_discovered == 2
     assert report.markets_received == 2
+
+
+
+def test_scan_preserves_raw_snapshot_but_marks_quality_warning_for_review():
+    class IncompleteProvider(MockProvider):
+        async def list_events(self, competition_id, date):
+            return [
+                ProviderEvent(
+                    "mock", "event-incomplete", "football", "league-1",
+                    "A v B", None, "scheduled",
+                )
+            ]
+
+    provider = IncompleteProvider()
+    orchestrator, inventory = make_orchestrator(provider)
+    report = asyncio.run(
+        orchestrator.scan("mock", "2026-11-28", package="standard")
+    )
+
+    assert not report.complete
+    assert report.quality_review_events == 1
+    assert report.quality_failed_events == 0
+    assert report.data_quality_audits[0]["status"] == "review"
+    assert report.data_quality_audits[0]["safe_for_downstream_processing"] is False
+    # Preserve source observations for diagnosis; do not silently discard them.
+    assert len(inventory.snapshots_for_event("mock", "event-incomplete")) == 1
+    assert any(failure.stage == "data_quality" for failure in report.failures)

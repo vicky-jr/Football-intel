@@ -28,7 +28,7 @@ class PersistentMockProvider:
                 sport="football",
                 competition=competition_id,
                 name="Home v Away",
-                start_time=None,
+                start_time="2026-11-28T12:00:00+00:00",
                 status="scheduled",
                 raw={"source": "fixture-feed"},
             )
@@ -85,6 +85,9 @@ def test_store_persists_scan_events_and_unclassified_market_snapshots(tmp_path):
     assert len(history) == 1
     assert history[0]["status"] == "complete"
     assert history[0]["report"]["markets_received"] == 1
+    assert history[0]["report"]["quality_passed_events"] == 1
+    assert history[0]["report"]["quality_review_events"] == 0
+    assert history[0]["report"]["data_quality_audits"][0]["status"] == "pass"
 
     snapshots = reopened.snapshots_for_event("persistent-mock", "event-1")
     assert len(snapshots) == 1
