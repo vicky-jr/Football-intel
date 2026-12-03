@@ -349,7 +349,7 @@ def test_multi_leg_confirmation_waits_until_every_leg_is_confirmed(tmp_path):
 def test_selection_review_fails_closed_when_quality_audit_is_missing(tmp_path):
     store = _store_with_snapshot(tmp_path)
     with store._connection() as connection:
-        connection.execute("DELETE FROM scan_runs")
+        connection.execute("UPDATE scan_runs SET report_json = ? WHERE scan_id LIKE 'scan-active-%'", ("{}",))
     result = preview_stored_market_selection(
         store=store, provider_id="feed-a", source_event_id="event-1",
         source_market_id="market-1", source_selection_id="home",
