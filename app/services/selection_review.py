@@ -10,6 +10,7 @@ import math
 from typing import Any
 
 from app.services.selection_drafts import resolve_confirmed_native_selections
+from app.services.market_data_quality import stored_snapshot_quality
 
 
 def _freshness(
@@ -81,6 +82,17 @@ def preview_stored_market_selection(
         }
 
     snapshot = snapshots[0]
+    quality = stored_snapshot_quality(store, snapshot, event_id)
+    if not quality.get("safe_for_downstream_processing"):
+        return {
+            "status": "blocked_market_data_quality",
+            "selection": None,
+            "quality_audit": quality,
+            "canonical_resolution": "not_attempted",
+            "booking_code_generation": {"status": "not_available", "destination_booking_code": None},
+            "bet_placement": "not_supported",
+            "next_step": "Do not use this snapshot. Run a new provider scan and require a recorded structural quality pass before reviewing selections.",
+        }
     age_seconds, freshness, normalized_capture = _freshness(
         snapshot.get("captured_at"),
         now=current,
@@ -162,6 +174,7 @@ def preview_stored_market_selection(
         },
         "canonical_resolution": "not_attempted",
         "mapping_verification": "still_required",
+        "quality_audit": quality,
         "next_step": (
             "Ask the user to confirm this exact event, bookmaker, market and selection; then resolve the provider-native IDs through verified mappings."
             if selectable else
