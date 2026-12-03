@@ -240,3 +240,20 @@ def test_correction_chain_must_be_linear_and_chronological(tmp_path):
             supersedes_outcome_id=second["outcome_id"],
             correction_reason="backdated",
         )
+
+
+def test_prediction_ledger_listing_supports_stable_offset_pagination(tmp_path):
+    store = ledger(tmp_path)
+    for index in range(3):
+        record(
+            store,
+            forecast_id=f"forecast-{index}",
+            canonical_event_id=f"event-{index}",
+            predicted_at=f"2026-12-01T10:0{index}:00Z",
+        )
+    first_page = store.list_forecasts(limit=2, offset=0)
+    second_page = store.list_forecasts(limit=2, offset=2)
+    assert [item["forecast_id"] for item in first_page] == ["forecast-2", "forecast-1"]
+    assert [item["forecast_id"] for item in second_page] == ["forecast-0"]
+    with pytest.raises(ValueError, match="offset"):
+        store.list_forecasts(offset=-1)

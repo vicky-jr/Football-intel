@@ -127,3 +127,7 @@
 - [ ] Add account-scoped ledger APIs after tenant ownership and authorization design.
 - [ ] Implement model training, prospective validation, calibration monitoring and carefully controlled promotion.
 - [ ] Complete the endpoint-wide quality-gate coverage audit for any new market consumers.
+
+- [x] Add account-isolated prediction ledger endpoints; derive production ownership from the authenticated session and prevent clients from self-verifying results.
+- [x] Include account prediction records in export and delete the account's isolated ledger on password-confirmed deletion.
+- [ ] Replace operator-manual result verification with an authorised official-results ingestion and adjudication workflow.

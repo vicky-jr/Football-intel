@@ -378,13 +378,14 @@ class PredictionLedger:
         *,
         model_id: str | None = None,
         limit: int = 1000,
+        offset: int = 0,
     ) -> list[dict[str, Any]]:
         """Return only forecasts with a single, verified, non-disputed effective result.
 
         The returned rows are shaped for the chronological probabilistic evaluator.
         Provisional, unrecorded and disputed outcomes are deliberately excluded.
         """
-        records = self.list_forecasts(model_id=model_id, limit=limit)
+        records = self.list_forecasts(model_id=model_id, limit=limit, offset=offset)
         eligible: list[dict[str, Any]] = []
         for record in records:
             effective = record.get("effective_outcome")
@@ -399,9 +400,12 @@ class PredictionLedger:
         canonical_event_id: str | None = None,
         model_id: str | None = None,
         limit: int = 100,
+        offset: int = 0,
     ) -> list[dict[str, Any]]:
         if not 1 <= limit <= 1000:
             raise ValueError("limit must be between 1 and 1000")
+        if isinstance(offset, bool) or not isinstance(offset, int) or offset < 0:
+            raise ValueError("offset must be a non-negative integer")
         clauses: list[str] = []
         params: list[Any] = []
         if canonical_event_id is not None:
@@ -414,7 +418,7 @@ class PredictionLedger:
         params.append(limit)
         with self._connection() as db:
             rows = db.execute(
-                f"SELECT forecast_id FROM prediction_forecasts{where} ORDER BY predicted_at DESC, forecast_id LIMIT ?",
-                params,
+                f"SELECT forecast_id FROM prediction_forecasts{where} ORDER BY predicted_at DESC, forecast_id LIMIT ? OFFSET ?",
+                [*params, offset],
             ).fetchall()
         return [self.get_forecast(row["forecast_id"]) for row in rows]

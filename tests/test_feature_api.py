@@ -519,7 +519,8 @@ def test_integrations_status_does_not_equate_a_key_with_live_access(monkeypatch)
 
 
 
-def test_model_comparison_api_uses_verified_common_sample_only():
+def test_model_comparison_api_uses_verified_common_sample_only(monkeypatch):
+ monkeypatch.setenv("FOOTBALL_INTEL_MODEL_REGISTRY_TOKEN", "comparison-operator-secret")
  forecasts = []
  for model_id, version, confidence in [("baseline", "1", 0.60), ("candidate", "2", 0.65)]:
   for index, outcome in enumerate(["home", "away", "draw", "home", "away"]):
@@ -541,7 +542,7 @@ def test_model_comparison_api_uses_verified_common_sample_only():
     "outcome_verified": True,
    })
  forecasts.append({**forecasts[0], "model_id": "baseline", "canonical_event_id": "not-verified", "outcome_verified": False})
- response = client.post("/api/v1/models/compare", json={
+ response = client.post("/api/v1/models/compare", headers={"X-Model-Registry-Token": "comparison-operator-secret"}, json={
   "forecasts": forecasts, "class_order": ["home", "draw", "away"],
   "minimum_common_events": 5,
  })
@@ -553,8 +554,9 @@ def test_model_comparison_api_uses_verified_common_sample_only():
  assert len(body["paired_deltas"]) == 1
 
 
-def test_model_comparison_api_rejects_missing_class_order():
- response = client.post("/api/v1/models/compare", json={"forecasts": []})
+def test_model_comparison_api_rejects_missing_class_order(monkeypatch):
+ monkeypatch.setenv("FOOTBALL_INTEL_MODEL_REGISTRY_TOKEN", "comparison-operator-secret")
+ response = client.post("/api/v1/models/compare", headers={"X-Model-Registry-Token": "comparison-operator-secret"}, json={"forecasts": []})
  assert response.status_code == 422
 
 
