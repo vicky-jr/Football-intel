@@ -54,14 +54,14 @@ def test_invalid_odds_are_rejected(odds):
     assert "odds_invalid" in {f["code"] for f in result["findings"]}
 
 
-def test_duplicate_market_and_selection_ids_are_flagged():
+def test_duplicate_selection_ids_within_one_market_are_flagged():
     markets = valid_markets()
     markets[0]["selections"].append({
         "source_selection_id": "home", "name": "Duplicate Home", "odds_decimal": 2.2,
     })
     result = audit_market_batch(provider_id="p", event=valid_event(), markets=markets)
     codes = {f["code"] for f in result["findings"]}
-    assert "duplicate_market_id" in codes
+    assert "duplicate_market_id" not in codes
     assert "duplicate_selection_id" in codes
 
 
@@ -94,3 +94,20 @@ def test_invalid_request_shapes_are_rejected():
         audit_market_batch(provider_id="p", event=[], markets=valid_markets())
     with pytest.raises(ValueError):
         audit_market_batch(provider_id="p", event=valid_event(), markets={})
+
+
+
+def test_same_market_id_across_bookmakers_is_not_a_false_duplicate():
+    markets = valid_markets()
+    second_book_observation = {
+        **valid_markets()[0],
+        "source_book_id": "other-book",
+        "selections": [
+            {"source_selection_id": "home", "name": "Home", "odds_decimal": 2.0},
+            {"source_selection_id": "away", "name": "Away", "odds_decimal": 3.0},
+        ],
+    }
+    markets.append(second_book_observation)
+    result = audit_market_batch(provider_id="p", event=valid_event(), markets=markets)
+    assert result["status"] == "pass"
+    assert result["finding_counts"] == {"error": 0, "warning": 0}
