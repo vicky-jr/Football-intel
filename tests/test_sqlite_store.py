@@ -28,7 +28,7 @@ class PersistentMockProvider:
                 sport="football",
                 competition=competition_id,
                 name="Home v Away",
-                start_time=None,
+                start_time="2026-11-28T12:00:00+00:00",
                 status="scheduled",
                 raw={"source": "fixture-feed"},
             )
