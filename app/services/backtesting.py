@@ -93,7 +93,11 @@ def compare_model_forecasts(
         selection_key = row.get("selection_key")
         if not all(isinstance(x, str) and x.strip() for x in (event_start, market_key, selection_key)):
             raise ValueError("every evaluable forecast requires event_start, market_key and selection_key")
-        key = (event_id.strip(), event_start, market_key.strip(), selection_key.strip())
+        start_time = _parse_time(event_start)
+        predicted_time = _parse_time(row["predicted_at"])
+        if predicted_time >= start_time:
+            raise ValueError("forecast timestamp must be strictly before event start (temporal leakage)")
+        key = (event_id.strip(), start_time.isoformat(), market_key.strip(), selection_key.strip())
         model_key = f"{model_id.strip()}@{model_version.strip()}"
         bucket = models.setdefault(model_key, {})
         if key in bucket:
