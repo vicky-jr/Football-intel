@@ -395,3 +395,12 @@ of entitlement or commercial data rights, and directory presence is not live acc
   when a batch needs review; downstream enforcement of the audit status is still being
   implemented. Passing the structural audit does not prove source
   authenticity, settlement correctness or complete bookmaker market coverage.
+
+
+### Model governance and evaluation foundations
+
+The model registry records versioned model metadata and immutable point-in-time feature snapshots. Registry endpoints require the operator secret `FOOTBALL_INTEL_MODEL_REGISTRY_TOKEN` via `X-Model-Registry-Token`; they fail closed when it is not configured. These are governance foundations, not model training or production inference.
+
+The prediction ledger stores append-only forecast and outcome records with temporal-leakage checks, provenance and verified-only evaluation views. It is deliberately not exposed as a public multi-user API until tenant ownership and isolation are designed.
+
+Paired model comparison uses only verified outcomes and exact event/start/market/selection intersections. It reports descriptive Brier, log-loss and calibration deltas; it does not claim statistical significance or automatically promote models.
