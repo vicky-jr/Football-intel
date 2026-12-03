@@ -275,20 +275,30 @@ class PredictionLedger:
         outcome_id = str(uuid.uuid4())
         with self._connection() as db:
             forecast = db.execute(
-                "SELECT event_start FROM prediction_forecasts WHERE forecast_id=?",
+                "SELECT event_start, probabilities_json FROM prediction_forecasts WHERE forecast_id=?",
                 (record_id,),
             ).fetchone()
             if not forecast:
                 raise KeyError("forecast not found")
             if observed < _parse_timestamp(forecast["event_start"], "event_start"):
                 raise ValueError("outcome observation cannot precede event start")
+            if outcome_value not in json.loads(forecast["probabilities_json"]):
+                raise ValueError("outcome must match one of the forecast probability classes")
             if supersedes_outcome_id:
                 prior = db.execute(
-                    "SELECT forecast_id FROM prediction_outcomes WHERE outcome_id=?",
+                    "SELECT forecast_id, observed_at FROM prediction_outcomes WHERE outcome_id=?",
                     (supersedes_outcome_id,),
                 ).fetchone()
                 if not prior or prior["forecast_id"] != record_id:
                     raise ValueError("superseded outcome must belong to the same forecast")
+                if observed < _parse_timestamp(prior["observed_at"], "prior outcome observed_at"):
+                    raise ValueError("correction observation cannot precede the superseded outcome")
+                already_superseded = db.execute(
+                    "SELECT 1 FROM prediction_outcomes WHERE supersedes_outcome_id=? LIMIT 1",
+                    (supersedes_outcome_id,),
+                ).fetchone()
+                if already_superseded:
+                    raise ValueError("only the current outcome record can be superseded")
             payload = {
                 "outcome_id": outcome_id,
                 "forecast_id": record_id,
