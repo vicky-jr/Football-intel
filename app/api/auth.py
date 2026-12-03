@@ -204,7 +204,6 @@ def export_account_data(request: Request):
         submission_store,
         workspace_store,
         prediction_ledger_for_owner,
-        delete_prediction_ledger_for_owner,
     )
 
     user_id = str(user["user_id"])
