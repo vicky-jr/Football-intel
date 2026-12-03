@@ -161,3 +161,41 @@ def test_list_forecasts_filters_by_event_and_model(tmp_path):
     record(store, forecast_id="forecast-2", canonical_event_id="event-2", model_id="basketball")
     assert len(store.list_forecasts(canonical_event_id="event-1")) == 1
     assert len(store.list_forecasts(model_id="basketball")) == 1
+
+
+
+def test_evaluation_view_includes_only_verified_non_disputed_outcomes(tmp_path):
+    store = ledger(tmp_path)
+    record(store)
+    store.record_outcome(
+        forecast_id="forecast-1", outcome="home",
+        observed_at="2026-12-01T20:00:00Z", source_name="official",
+        verified=True,
+    )
+    assert len(store.list_evaluable_forecasts()) == 1
+
+    record(store, forecast_id="forecast-2", canonical_event_id="event-2")
+    store.record_outcome(
+        forecast_id="forecast-2", outcome="away",
+        observed_at="2026-12-01T20:00:00Z", source_name="unverified-feed",
+        verified=False,
+    )
+    assert [item["forecast_id"] for item in store.list_evaluable_forecasts()] == ["forecast-1"]
+
+    record(store, forecast_id="forecast-3", canonical_event_id="event-3")
+    for outcome, source in [("home", "feed-a"), ("away", "feed-b")]:
+        store.record_outcome(
+            forecast_id="forecast-3", outcome=outcome,
+            observed_at="2026-12-01T20:00:00Z", source_name=source,
+            verified=True,
+        )
+    assert [item["forecast_id"] for item in store.list_evaluable_forecasts()] == ["forecast-1"]
+
+
+def test_in_memory_ledger_keeps_database_alive_across_connections():
+    store = PredictionLedger(":memory:")
+    try:
+        item = record(store)
+        assert store.get_forecast(item["forecast_id"])["forecast_id"] == "forecast-1"
+    finally:
+        store.close()
