@@ -209,6 +209,15 @@ def export_account_data(request: Request):
 
     user_id = str(user["user_id"])
     exported_at = datetime.now(timezone.utc).isoformat()
+    prediction_ledger = prediction_ledger_for_owner(user_id)
+    prediction_ledger_records = []
+    offset = 0
+    while True:
+        batch = prediction_ledger.list_forecasts(limit=1000, offset=offset)
+        prediction_ledger_records.extend(batch)
+        if len(batch) < 1000:
+            break
+        offset += len(batch)
     data = {
         "format": "football-intel-account-export",
         "format_version": 1,
@@ -220,7 +229,7 @@ def export_account_data(request: Request):
         },
         "data": {
             "bet_slip_submissions": submission_store.export_all(user_id),
-            "prediction_ledger": prediction_ledger_for_owner(user_id).list_forecasts(limit=1000),
+            "prediction_ledger": prediction_ledger_records,
             "analyst_workspace": workspace_store.export_owner_data(user_id),
             "risk_ledger": risk_ledger.export_user_data(user_id),
             "market_alerts": alert_store.export_owner_data(user_id),
