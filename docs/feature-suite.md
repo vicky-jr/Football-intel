@@ -265,3 +265,8 @@ The audit is deliberately limited: it cannot prove that a provider is truthful, 
 an event or participant is correctly identified, that market settlement semantics are
 correct, or that a bookmaker's full market inventory was returned. Those remain separate
 verification gates. A passing structural audit is not a prediction or a confidence score.
+
+
+## Persisted market-quality enforcement
+
+The ingestion audit is now enforced at critical stored-market consumption paths. Fixture discovery, selection preview/confirmation, odds-movement history and destination-offer construction require the originating scan to contain a matching per-event audit with both `status=pass` and `safe_for_downstream_processing=true`. Missing scan history, missing event audit, review status and failed status all fail closed. The gate reuses the persisted audit rather than reinterpreting a later-mutated snapshot. This remains a structural integrity gate, not proof of provider authenticity, market settlement equivalence or full coverage. New market consumers must adopt the same gate; the feature catalogue tracks that remaining review.
