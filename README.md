@@ -408,3 +408,10 @@ The model registry records versioned model metadata and immutable point-in-time 
 The prediction ledger stores append-only forecast and outcome records with temporal-leakage checks, provenance and verified-only evaluation views. It is deliberately not exposed as a public multi-user API until tenant ownership and isolation are designed.
 
 Paired model comparison uses only verified outcomes and exact event/start/market/selection intersections. It reports descriptive Brier, log-loss and calibration deltas; it does not claim statistical significance or automatically promote models.
+
+
+- **Account-scoped prediction ledger:** each authenticated account has an isolated append-only forecast/outcome ledger. User-submitted outcomes remain unverified; only an operator-token-protected workflow can record a verified result. Account export includes ledger records and password-confirmed deletion removes the account's ledger file.
+- `POST /api/v1/models/predictions`, `GET /api/v1/models/predictions`, `GET /api/v1/models/predictions/{forecast_id}` — account-scoped forecast creation and retrieval.
+- `POST /api/v1/models/predictions/{forecast_id}/outcomes` — append a user-submitted, unverified outcome.
+- `POST /api/v1/models/predictions/{forecast_id}/verified-outcomes` — operator-token-protected append of a manually verified outcome.
+- `GET /api/v1/models/predictions/evaluable` — only verified, non-disputed outcomes are returned for evaluation.
