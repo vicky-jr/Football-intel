@@ -5,10 +5,12 @@ must add authentication, authorisation, rate limits and user-data protections.
 """
 from __future__ import annotations
 
+import hashlib
 import math
 import os
 import secrets
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Query, Request, Header
@@ -49,6 +51,7 @@ from app.services.responsible_gambling import RiskLimits, evaluate_risk
 from app.services.risk_ledger import RiskLedger
 from app.services.specialists import aggregate_specialist_assessments
 from app.services.temporal_model_registry import TemporalModelRegistry
+from app.services.prediction_ledger import PredictionLedger
 from app.security import AUTH_REQUIRED
 
 DB_PATH = os.getenv("FOOTBALL_INTEL_DB_PATH", "data/football_intel.sqlite3")
@@ -72,6 +75,35 @@ router = APIRouter(prefix="/api/v1", tags=["extended-intelligence"])
 
 def _bad_request(exc: ValueError) -> HTTPException:
     return HTTPException(status_code=422, detail=str(exc))
+
+
+
+def _prediction_ledger_path(owner_id: str) -> Path:
+    """Return a stable, non-guessable per-account ledger path."""
+    if DB_PATH == ":memory:":
+        raise RuntimeError("account-scoped prediction ledger requires persistent database storage")
+    owner = owner_id.strip()
+    if not owner:
+        raise ValueError("authenticated owner is required")
+    digest = hashlib.sha256(owner.encode("utf-8")).hexdigest()
+    database = Path(DB_PATH).expanduser()
+    directory = database.parent / f"{database.stem}_prediction_ledgers"
+    directory.mkdir(parents=True, exist_ok=True)
+    return directory / f"{digest}.sqlite3"
+
+
+def prediction_ledger_for_owner(owner_id: str) -> PredictionLedger:
+    """Open only the prediction ledger belonging to the authenticated account."""
+    return PredictionLedger(_prediction_ledger_path(owner_id))
+
+
+def delete_prediction_ledger_for_owner(owner_id: str) -> bool:
+    """Delete an account's isolated ledger after the account owner is re-authenticated."""
+    path = _prediction_ledger_path(owner_id)
+    existed = path.exists()
+    for candidate in (path, Path(str(path) + "-wal"), Path(str(path) + "-shm")):
+        candidate.unlink(missing_ok=True)
+    return existed
 
 
 def _quality_passed_market_snapshots(snapshots: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], int]:
@@ -315,6 +347,111 @@ def list_registered_model_versions(
         raise _bad_request(exc) from exc
 
 
+
+@router.post("/models/predictions")
+def create_account_prediction(payload: dict[str, Any], request: Request):
+    """Persist a forecast inside the authenticated account's isolated ledger."""
+    owner_id = _owner_from_request(request, payload.get("owner_id"))
+    allowed = {
+        "forecast_id", "canonical_event_id", "sport", "competition", "market_key",
+        "selection_key", "predicted_at", "event_start", "probabilities", "offered_odds",
+        "model_id", "model_version", "feature_snapshot_id", "evidence", "source_refs",
+    }
+    values = {key: value for key, value in payload.items() if key in allowed}
+    try:
+        return prediction_ledger_for_owner(owner_id).record_forecast(**values)
+    except (KeyError, TypeError, ValueError) as exc:
+        raise _bad_request(ValueError(str(exc))) from exc
+
+
+@router.get("/models/predictions")
+def list_account_predictions(
+    request: Request,
+    owner_id: str | None = None,
+    canonical_event_id: str | None = None,
+    model_id: str | None = None,
+    limit: int = Query(default=100, ge=1, le=1000),
+):
+    owner = _owner_from_request(request, owner_id)
+    try:
+        return {"forecasts": prediction_ledger_for_owner(owner).list_forecasts(
+            canonical_event_id=canonical_event_id, model_id=model_id, limit=limit
+        )}
+    except ValueError as exc:
+        raise _bad_request(exc) from exc
+
+
+@router.get("/models/predictions/evaluable")
+def list_account_evaluable_predictions(
+    request: Request,
+    owner_id: str | None = None,
+    model_id: str | None = None,
+    limit: int = Query(default=1000, ge=1, le=1000),
+):
+    owner = _owner_from_request(request, owner_id)
+    try:
+        return {"forecasts": prediction_ledger_for_owner(owner).list_evaluable_forecasts(
+            model_id=model_id, limit=limit
+        )}
+    except ValueError as exc:
+        raise _bad_request(exc) from exc
+
+
+@router.get("/models/predictions/{forecast_id}")
+def get_account_prediction(forecast_id: str, request: Request, owner_id: str | None = None):
+    owner = _owner_from_request(request, owner_id)
+    try:
+        return prediction_ledger_for_owner(owner).get_forecast(forecast_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="forecast not found") from exc
+
+
+@router.post("/models/predictions/{forecast_id}/outcomes")
+def append_account_prediction_outcome(
+    forecast_id: str, payload: dict[str, Any], request: Request, owner_id: str | None = None
+):
+    """Append a user-supplied outcome as unverified evidence; clients cannot self-verify."""
+    owner = _owner_from_request(request, owner_id)
+    try:
+        return prediction_ledger_for_owner(owner).record_outcome(
+            forecast_id=forecast_id,
+            outcome=payload["outcome"],
+            observed_at=payload["observed_at"],
+            source_name=payload["source_name"],
+            source_url=payload.get("source_url"),
+            supersedes_outcome_id=payload.get("supersedes_outcome_id"),
+            correction_reason=payload.get("correction_reason"),
+            verified=False,
+        )
+    except (KeyError, TypeError, ValueError) as exc:
+        raise _bad_request(ValueError(str(exc))) from exc
+
+
+@router.post("/models/predictions/{forecast_id}/verified-outcomes")
+def append_operator_verified_prediction_outcome(
+    forecast_id: str,
+    payload: dict[str, Any],
+    request: Request,
+    x_model_registry_token: str | None = Header(default=None),
+):
+    """Append a verified result only through the protected operator workflow."""
+    _require_model_registry_operator(x_model_registry_token)
+    owner = _owner_from_request(request, payload.get("owner_id"))
+    try:
+        return prediction_ledger_for_owner(owner).record_outcome(
+            forecast_id=forecast_id,
+            outcome=payload["outcome"],
+            observed_at=payload["observed_at"],
+            source_name=payload["source_name"],
+            source_url=payload.get("source_url"),
+            supersedes_outcome_id=payload.get("supersedes_outcome_id"),
+            correction_reason=payload.get("correction_reason"),
+            verified=True,
+        )
+    except (KeyError, TypeError, ValueError) as exc:
+        raise _bad_request(ValueError(str(exc))) from exc
+
+
 @router.post("/models/backtest")
 def model_backtest(payload: dict[str, Any]):
     try:
@@ -335,13 +472,17 @@ def model_backtest(payload: dict[str, Any]):
 
 
 @router.post("/models/compare")
-def model_comparison(payload: dict[str, Any]):
+def model_comparison(
+    payload: dict[str, Any],
+    x_model_registry_token: str | None = Header(default=None),
+):
     """Compare supplied forecast snapshots on their common verified sample.
 
     The endpoint is stateless: it does not read or expose another account's
     stored predictions. Callers must supply outcome_verified=true only when
     they have independently verified the result.
     """
+    _require_model_registry_operator(x_model_registry_token)
     try:
         return compare_model_forecasts(
             payload.get("forecasts", []),
