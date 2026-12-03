@@ -79,3 +79,20 @@ def test_comparison_requires_exact_market_identity_and_two_models():
     rows = [row for row in rows if row["model_id"] == "model-a"]
     result = compare_model_forecasts(rows, class_order=["home", "draw", "away"])
     assert result["status"] == "insufficient_models"
+
+
+
+def test_comparison_normalizes_equivalent_event_start_timezones():
+    rows = comparison_rows()
+    for row in rows:
+        if row["model_id"] == "model-b":
+            row["event_start"] = row["event_start"].replace("Z", "+00:00")
+    result = compare_model_forecasts(rows, class_order=["home", "draw", "away"])
+    assert result["common_sample_size"] == 5
+
+
+def test_comparison_rejects_forecast_at_exact_event_start():
+    rows = comparison_rows()
+    rows[0]["predicted_at"] = rows[0]["event_start"]
+    with pytest.raises(ValueError, match="strictly before"):
+        compare_model_forecasts(rows, class_order=["home", "draw", "away"])
