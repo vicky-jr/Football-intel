@@ -77,7 +77,12 @@ class PredictionLedger:
 
     def __init__(self, database_path: str | Path) -> None:
         self.database_path = str(database_path)
-        if self.database_path != ":memory:":
+        self._uri = self.database_path == ":memory:"
+        self._anchor: sqlite3.Connection | None = None
+        if self._uri:
+            self.database_path = f"file:prediction-ledger-{uuid.uuid4().hex}?mode=memory&cache=shared"
+            self._anchor = sqlite3.connect(self.database_path, uri=True, check_same_thread=False)
+        else:
             Path(self.database_path).expanduser().parent.mkdir(parents=True, exist_ok=True)
         with self._connection() as db:
             db.executescript("""
@@ -140,7 +145,7 @@ class PredictionLedger:
 
     @contextmanager
     def _connection(self) -> Iterator[sqlite3.Connection]:
-        db = sqlite3.connect(self.database_path, timeout=30)
+        db = sqlite3.connect(self.database_path, timeout=30, uri=self._uri)
         db.row_factory = sqlite3.Row
         db.execute("PRAGMA foreign_keys = ON")
         db.execute("PRAGMA busy_timeout = 30000")
@@ -152,6 +157,12 @@ class PredictionLedger:
             raise
         finally:
             db.close()
+
+    def close(self) -> None:
+        """Release the anchor connection used to keep an in-memory database alive."""
+        if self._anchor is not None:
+            self._anchor.close()
+            self._anchor = None
 
     def record_forecast(
         self,
@@ -351,6 +362,26 @@ class PredictionLedger:
         forecast["effective_outcome"] = effective
         forecast["outcome_status"] = outcome_status
         return forecast
+
+    def list_evaluable_forecasts(
+        self,
+        *,
+        model_id: str | None = None,
+        limit: int = 1000,
+    ) -> list[dict[str, Any]]:
+        """Return only forecasts with a single, verified, non-disputed effective result.
+
+        The returned rows are shaped for the chronological probabilistic evaluator.
+        Provisional, unrecorded and disputed outcomes are deliberately excluded.
+        """
+        records = self.list_forecasts(model_id=model_id, limit=limit)
+        eligible: list[dict[str, Any]] = []
+        for record in records:
+            effective = record.get("effective_outcome")
+            if record.get("outcome_status") != "verified" or not effective:
+                continue
+            eligible.append({**record, "outcome": effective["outcome"]})
+        return eligible
 
     def list_forecasts(
         self,
