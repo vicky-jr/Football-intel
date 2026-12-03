@@ -40,7 +40,7 @@ from app.api.bookmakers import bookmaker_directory
 from app.services.ocr import TesseractBetSlipOCR
 from app.services.bookmaker_intelligence import summarize_bookmaker_behaviour
 from app.services.confidence import assess_evidence_confidence
-from app.services.market_data_quality import audit_market_batch
+from app.services.market_data_quality import audit_market_batch, stored_snapshot_quality
 from app.services.event_matching import match_events
 from app.services.game_lab import analyse_game_rounds, verify_seed_commitment
 from app.services.historical_results import HistoricalResultsStore
@@ -49,7 +49,6 @@ from app.services.responsible_gambling import RiskLimits, evaluate_risk
 from app.services.risk_ledger import RiskLedger
 from app.services.specialists import aggregate_specialist_assessments
 from app.services.temporal_model_registry import TemporalModelRegistry
-from app.services.market_data_quality import audit_market_batch, stored_snapshot_quality
 from app.security import AUTH_REQUIRED
 
 DB_PATH = os.getenv("FOOTBALL_INTEL_DB_PATH", "data/football_intel.sqlite3")
@@ -73,68 +72,6 @@ router = APIRouter(prefix="/api/v1", tags=["extended-intelligence"])
 
 def _bad_request(exc: ValueError) -> HTTPException:
     return HTTPException(status_code=422, detail=str(exc))
-
-
-def _require_submission_owner(request: Request) -> str:
-    """Submission history is available only to an authenticated account."""
-    user = getattr(request.state, "user", None)
-    if not isinstance(user, dict) or not user.get("user_id"):
-        raise HTTPException(status_code=401, detail="authentication_required")
-    return str(user["user_id"])
-
-
-def _persist_submission_if_authenticated(request: Request, envelope: dict[str, Any]) -> dict[str, Any]:
-    """Persist a source envelope only under the server-authenticated account identity."""
-    user = getattr(request.state, "user", None)
-    source = envelope.get("source_evidence")
-    if not isinstance(source, dict):
-        raise ValueError("submission source evidence is missing")
-    if not isinstance(user, dict) or not user.get("user_id"):
-        source["server_persistence"] = "not_saved_authentication_required"
-        return envelope
-    record = submission_store.create(str(user["user_id"]), envelope)
-    source["server_persistence"] = "account_scoped"
-    source["retention_expires_at"] = record["expires_at"]
-    source["retention_days"] = submission_store.retention_days
-    return envelope
-
-
-def _owner_from_request(request: Request, supplied_owner_id: str | None = None) -> str:
-    """Authenticated account identity always overrides caller-supplied owner identifiers."""
-    user = getattr(request.state, "user", None)
-    if isinstance(user, dict) and user.get("user_id"):
-        return str(user["user_id"])
-    if AUTH_REQUIRED:
-        raise HTTPException(status_code=401, detail="authentication_required")
-    if not isinstance(supplied_owner_id, str) or not supplied_owner_id.strip():
-        raise _bad_request(ValueError("owner_id is required in local development mode"))
-    return supplied_owner_id.strip()
-
-
-def _assert_project_access(request: Request, project_id: str) -> None:
-    user = getattr(request.state, "user", None)
-    if not isinstance(user, dict):
-        if AUTH_REQUIRED:
-            raise HTTPException(status_code=401, detail="authentication_required")
-        return
-    owner_id = workspace_store.project_owner(project_id)
-    if owner_id is None or owner_id != user.get("user_id"):
-        # Use 404 for both absent and foreign projects to avoid ownership disclosure.
-        raise HTTPException(status_code=404, detail="project not found")
-
-
-def _assert_alert_access(request: Request, rule_id: str) -> None:
-    user = getattr(request.state, "user", None)
-    if not isinstance(user, dict):
-        if AUTH_REQUIRED:
-            raise HTTPException(status_code=401, detail="authentication_required")
-        return
-    try:
-        rule = alert_store.get_rule(rule_id)
-    except KeyError as exc:
-        raise HTTPException(status_code=404, detail="alert rule not found") from exc
-    if rule.get("owner_id") != user.get("user_id"):
-        raise HTTPException(status_code=404, detail="alert rule not found")
 
 
 def _quality_passed_market_snapshots(snapshots: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], int]:
