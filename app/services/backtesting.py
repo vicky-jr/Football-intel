@@ -51,3 +51,105 @@ def evaluate_forecasts(forecasts:list[dict[str,Any]],*,class_order:list[str],cal
       "multiclass_brier_score":sum(briers)/n,"mean_log_loss":sum(losses)/n,
       "expected_calibration_error":ece,"calibration_bins":bins,
       "evaluation_policy":"chronological predictions only; no prediction timestamp may exceed event start"}
+
+
+
+def compare_model_forecasts(
+    forecasts: list[dict[str, Any]],
+    *,
+    class_order: list[str],
+    minimum_common_events: int = 5,
+    calibration_bins: int = 10,
+) -> dict[str, Any]:
+    """Compare model versions on the exact same verified event/market observations.
+
+    Inputs must carry outcome_verified=True. Records are paired by canonical event,
+    event start, market and selection. Unverified, disputed and unmatched records
+    are excluded. Lower Brier/log-loss/ECE values are better; this is descriptive
+    comparison, not a significance test or a promotion decision.
+    """
+    if minimum_common_events < 1:
+        raise ValueError("minimum_common_events must be at least 1")
+    if not isinstance(forecasts, list):
+        raise ValueError("forecasts must be a list")
+
+    models: dict[str, dict[tuple[str, str, str, str], dict[str, Any]]] = {}
+    rejected_unverified = 0
+    for row in forecasts:
+        if row.get("outcome_verified") is not True:
+            rejected_unverified += 1
+            continue
+        model_id = row.get("model_id")
+        model_version = row.get("model_version")
+        if not isinstance(model_id, str) or not model_id.strip():
+            raise ValueError("every evaluable forecast requires model_id")
+        if not isinstance(model_version, str) or not model_version.strip():
+            raise ValueError("every evaluable forecast requires model_version")
+        event_id = row.get("canonical_event_id") or row.get("event_id")
+        if not isinstance(event_id, str) or not event_id.strip():
+            raise ValueError("every evaluable forecast requires canonical_event_id")
+        event_start = row.get("event_start")
+        market_key = row.get("market_key")
+        selection_key = row.get("selection_key")
+        if not all(isinstance(x, str) and x.strip() for x in (event_start, market_key, selection_key)):
+            raise ValueError("every evaluable forecast requires event_start, market_key and selection_key")
+        key = (event_id.strip(), event_start, market_key.strip(), selection_key.strip())
+        model_key = f"{model_id.strip()}@{model_version.strip()}"
+        bucket = models.setdefault(model_key, {})
+        if key in bucket:
+            raise ValueError(f"duplicate forecast for model {model_key} and comparison key {key!r}")
+        # Validate the forecast now, before allowing it into the paired intersection.
+        evaluate_forecasts([row], class_order=class_order, calibration_bins=calibration_bins)
+        bucket[key] = row
+
+    if len(models) < 2:
+        return {
+            "status": "insufficient_models",
+            "model_count": len(models),
+            "rejected_unverified_count": rejected_unverified,
+            "minimum_common_events": minimum_common_events,
+        }
+
+    common_keys = set.intersection(*(set(items) for items in models.values()))
+    ordered_keys = sorted(common_keys)
+    comparison_rows: list[dict[str, Any]] = []
+    for model_key, records_by_key in sorted(models.items()):
+        paired = [records_by_key[key] for key in ordered_keys]
+        metrics = evaluate_forecasts(
+            paired, class_order=class_order, calibration_bins=calibration_bins
+        ) if paired else {"status": "insufficient_data", "sample_size": 0}
+        comparison_rows.append({
+            "model": model_key,
+            "available_verified_count": len(records_by_key),
+            "matched_sample_size": len(paired),
+            "metrics": metrics,
+        })
+
+    paired_deltas: dict[str, Any] = {}
+    if ordered_keys:
+        reference = sorted(models)[0]
+        ref_rows = [models[reference][key] for key in ordered_keys]
+        ref_metric = evaluate_forecasts(ref_rows, class_order=class_order, calibration_bins=calibration_bins)
+        for model_key in sorted(models):
+            if model_key == reference:
+                continue
+            current_rows = [models[model_key][key] for key in ordered_keys]
+            current_metric = evaluate_forecasts(current_rows, class_order=class_order, calibration_bins=calibration_bins)
+            paired_deltas[model_key] = {
+                "reference_model": reference,
+                "multiclass_brier_score_delta": current_metric["multiclass_brier_score"] - ref_metric["multiclass_brier_score"],
+                "mean_log_loss_delta": current_metric["mean_log_loss"] - ref_metric["mean_log_loss"],
+                "expected_calibration_error_delta": current_metric["expected_calibration_error"] - ref_metric["expected_calibration_error"],
+                "interpretation": "negative values favour the compared model; descriptive only",
+            }
+
+    return {
+        "status": "compared" if len(ordered_keys) >= minimum_common_events else "insufficient_common_data",
+        "model_count": len(models),
+        "common_sample_size": len(ordered_keys),
+        "minimum_common_events": minimum_common_events,
+        "rejected_unverified_count": rejected_unverified,
+        "models": comparison_rows,
+        "paired_deltas": paired_deltas,
+        "comparison_policy": "verified outcomes only; exact event/start/market/selection intersection; identical observations for every model; no significance or promotion claim",
+    }
