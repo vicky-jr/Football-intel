@@ -314,6 +314,7 @@ specials, alternate lines, periods or player props.
 - `/api/v1/events/match`: candidate cross-provider event matching.
 - `/api/v1/odds/compare`: comparable quote calculations.
 - `/api/v1/models/backtest`: chronological forecast evaluation.
+- `/api/v1/models/compare`: paired model/version comparison on a common verified event/market sample; descriptive deltas only.
 - `/api/v1/alerts`: persistent price alert rules, cooldown evaluation, enable/disable and alert history.
 - `/api/v1/bet-slips/ocr`, `/api/v1/bet-slips/reconstruct`: screenshot OCR and supplied-text reconstruction.
 - `/api/v1/bet-slips/submissions/selection-drafts`: parse explicit `event | market | selection | odds [| period]` rows into reviewable drafts; ambiguous lines are retained for correction.
