@@ -249,3 +249,12 @@ correction UI to current global fixture inventory, add event reschedule/neutral 
 multi-leg ambiguity workflows, and refresh quotes before any final bookmaker slip review.
 Search results cover only fixtures present in local persisted provider snapshots.
 
+
+
+## Prediction performance ledger
+
+Implemented service foundation: `PredictionLedger` records immutable forecast snapshots with canonical event, sport, competition, market and selection identity; prediction/event timestamps; a probability distribution; optional offered odds; model ID/version; optional temporal feature-snapshot ID; evidence and source references. Forecast IDs are idempotent only when the complete canonical payload hash matches. A reused ID with changed content is rejected.
+
+Outcomes are appended separately with observation timestamp, source name/URL, verification flag and optional correction linkage/reason. Corrections never overwrite the earlier outcome. The read model exposes the full outcome history and distinguishes unrecorded, provisional, verified and disputed outcomes. Temporal leakage is rejected when a forecast timestamp is after event start, and outcomes cannot be observed before event start.
+
+Scope boundary: this is a persistence/service foundation, not a live prediction generator, automatic result verifier, calibrated model or public API. Authenticated tenant ownership, API integration, official result-source adapters, independent verification and automated model evaluation remain follow-up work.
