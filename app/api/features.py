@@ -613,7 +613,8 @@ def convert_bookmaker_booking_code(payload: dict[str, Any]):
                 market_snapshot_store.recent_snapshots(providers, limit=snapshot_limit)
                 if providers else []
             )
-            return build_verified_stored_destination_offers(
+            snapshots, quality_excluded = _quality_passed_market_snapshots(snapshots)
+            result = build_verified_stored_destination_offers(
                 source_bookmaker_id=source_operator_id,
                 destination_bookmaker_id=destination_operator_id,
                 source_legs=canonical_legs,
@@ -625,6 +626,8 @@ def convert_bookmaker_booking_code(payload: dict[str, Any]):
                 settlement_profiles=settlement_rule_registry.list_profiles(),
                 max_age_seconds=max_age_seconds,
             )
+            result["quality_excluded_snapshot_count"] = quality_excluded
+            return result
 
         result = convert_booking_code(
             source_operator_id=source_operator_id,
@@ -1037,6 +1040,7 @@ def bet_slip_portability_check_stored(payload: dict[str, Any]):
             market_snapshot_store.recent_snapshots(providers, limit=snapshot_limit)
             if providers else []
         )
+        snapshots, quality_excluded = _quality_passed_market_snapshots(snapshots)
         collected = build_verified_stored_destination_offers(
             source_bookmaker_id=source_bookmaker_id,
             destination_bookmaker_id=destination_bookmaker_id,
@@ -1058,6 +1062,7 @@ def bet_slip_portability_check_stored(payload: dict[str, Any]):
         )
         result["data_source"] = collected["data_source"]
         result["stored_observation_counts"] = collected["counts"]
+        result["quality_excluded_snapshot_count"] = quality_excluded
         result["snapshot_limit"] = snapshot_limit
         result["freshness_threshold_seconds"] = max_age_seconds
         result["verification_note"] = (
