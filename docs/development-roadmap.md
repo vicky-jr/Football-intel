@@ -116,3 +116,5 @@
 - No guaranteed-win, guaranteed-profit or risk-free language.
 
 - [x] Add append-only prediction performance ledger for forecast snapshots, model/version and feature-snapshot provenance, offered odds, evidence/source references, and separately appended result observations/corrections. Reject temporal leakage and preserve conflicting outcome evidence; authenticated API/tenant integration and automatic evaluation remain follow-up work.
+
+- [x] Add paired model/version comparison on identical verified event/start/market/selection observations, with common-sample coverage, Brier/log-loss/calibration metrics and descriptive paired deltas; statistical testing and ledger-backed authenticated orchestration remain follow-up work.
