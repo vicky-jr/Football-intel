@@ -432,11 +432,12 @@ def append_operator_verified_prediction_outcome(
     forecast_id: str,
     payload: dict[str, Any],
     request: Request,
+    owner_id: str | None = None,
     x_model_registry_token: str | None = Header(default=None),
 ):
     """Append a verified result only through the protected operator workflow."""
     _require_model_registry_operator(x_model_registry_token)
-    owner = _owner_from_request(request, payload.get("owner_id"))
+    owner = _owner_from_request(request, owner_id or payload.get("owner_id"))
     try:
         return prediction_ledger_for_owner(owner).record_outcome(
             forecast_id=forecast_id,
