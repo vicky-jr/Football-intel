@@ -199,3 +199,43 @@ def test_in_memory_ledger_keeps_database_alive_across_connections():
         assert store.get_forecast(item["forecast_id"])["forecast_id"] == "forecast-1"
     finally:
         store.close()
+
+
+
+def test_outcome_must_match_forecast_probability_class(tmp_path):
+    store = ledger(tmp_path)
+    record(store)
+    with pytest.raises(ValueError, match="probability classes"):
+        store.record_outcome(
+            forecast_id="forecast-1", outcome="void",
+            observed_at="2026-12-01T20:00:00Z", source_name="official",
+        )
+
+
+def test_correction_chain_must_be_linear_and_chronological(tmp_path):
+    store = ledger(tmp_path)
+    record(store)
+    first = store.record_outcome(
+        forecast_id="forecast-1", outcome="home",
+        observed_at="2026-12-01T20:00:00Z", source_name="feed-a",
+    )
+    second = store.record_outcome(
+        forecast_id="forecast-1", outcome="draw",
+        observed_at="2026-12-02T09:00:00Z", source_name="official",
+        supersedes_outcome_id=first["outcome_id"],
+        correction_reason="official correction",
+    )
+    with pytest.raises(ValueError, match="current outcome"):
+        store.record_outcome(
+            forecast_id="forecast-1", outcome="away",
+            observed_at="2026-12-03T09:00:00Z", source_name="second correction",
+            supersedes_outcome_id=first["outcome_id"],
+            correction_reason="attempted branch",
+        )
+    with pytest.raises(ValueError, match="cannot precede"):
+        store.record_outcome(
+            forecast_id="forecast-1", outcome="away",
+            observed_at="2026-12-01T21:00:00Z", source_name="backdated correction",
+            supersedes_outcome_id=second["outcome_id"],
+            correction_reason="backdated",
+        )
