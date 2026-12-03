@@ -257,8 +257,9 @@ provider-native IDs, and finite decimal prices. It runs both through
 `POST /api/v1/data-quality/market-batch` and automatically on each provider event-market
 batch during ingestion. Findings, per-event pass/review/fail status and counts are
 included in persisted scan history. Raw observations are retained for diagnosis even
-when a batch requires review; a warning or error marks the scan partial and sets the
-batch as unsafe for downstream decision use.
+when a batch requires review; a warning or error marks the scan partial and records the
+batch as unsafe. Enforcing that status at every downstream read/decision endpoint remains
+follow-up work.
 
 The audit is deliberately limited: it cannot prove that a provider is truthful, that
 an event or participant is correctly identified, that market settlement semantics are
