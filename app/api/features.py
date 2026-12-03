@@ -18,7 +18,7 @@ from app.services.alert_store import AlertStore
 from app.services.settlement_rules import SettlementRuleProfile, compare_settlement_profiles
 from app.services.settlement_store import PersistentSettlementRuleRegistry
 from app.services.analyst_workspace import AnalystWorkspaceStore
-from app.services.backtesting import chronological_split, evaluate_forecasts
+from app.services.backtesting import chronological_split, compare_model_forecasts, evaluate_forecasts
 from app.services.bet_slip import reconstruct_bet_slip
 from app.services.bet_slip_submission import create_submission_envelope, create_text_submission
 from app.services.bet_slip_submission_store import BetSlipSubmissionStore
@@ -40,7 +40,7 @@ from app.api.bookmakers import bookmaker_directory
 from app.services.ocr import TesseractBetSlipOCR
 from app.services.bookmaker_intelligence import summarize_bookmaker_behaviour
 from app.services.confidence import assess_evidence_confidence
-from app.services.market_data_quality import audit_market_batch
+from app.services.market_data_quality import audit_market_batch, stored_snapshot_quality
 from app.services.event_matching import match_events
 from app.services.game_lab import analyse_game_rounds, verify_seed_commitment
 from app.services.historical_results import HistoricalResultsStore
@@ -48,6 +48,7 @@ from app.services.odds_comparison import compare_bookmaker_odds
 from app.services.responsible_gambling import RiskLimits, evaluate_risk
 from app.services.risk_ledger import RiskLedger
 from app.services.specialists import aggregate_specialist_assessments
+from app.services.temporal_model_registry import TemporalModelRegistry
 from app.security import AUTH_REQUIRED
 
 DB_PATH = os.getenv("FOOTBALL_INTEL_DB_PATH", "data/football_intel.sqlite3")
@@ -59,6 +60,7 @@ settlement_rule_registry = PersistentSettlementRuleRegistry(DB_PATH)
 portability_mapping_registry = PortabilityMappingRegistry(DB_PATH)
 booking_code_adapter_registry = BookingCodeAdapterRegistry()
 market_snapshot_store = SQLiteMarketStore(DB_PATH)
+temporal_model_registry = TemporalModelRegistry(DB_PATH)
 submission_store = BetSlipSubmissionStore(
     DB_PATH,
     retention_days=int(os.getenv("FOOTBALL_INTEL_SUBMISSION_RETENTION_DAYS", "90")),
@@ -70,6 +72,23 @@ router = APIRouter(prefix="/api/v1", tags=["extended-intelligence"])
 
 def _bad_request(exc: ValueError) -> HTTPException:
     return HTTPException(status_code=422, detail=str(exc))
+
+
+def _quality_passed_market_snapshots(snapshots: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], int]:
+    """Only pass snapshots whose originating scan contains a structural quality pass."""
+    accepted = []
+    excluded = 0
+    for snapshot in snapshots:
+        quality = stored_snapshot_quality(
+            market_snapshot_store,
+            snapshot,
+            str(snapshot.get("source_event_id") or ""),
+        )
+        if quality.get("safe_for_downstream_processing") is True:
+            accepted.append(snapshot)
+        else:
+            excluded += 1
+    return accepted, excluded
 
 
 def _require_submission_owner(request: Request) -> str:
@@ -171,6 +190,8 @@ def feature_catalogue():
             "visual fixture understanding, validated AI prediction and selection-improvement execution from user images or notes",
             "authenticated manual correction/replacement controls and destination-offer review UI",
             "deployed sport/market prediction models with prospective validation",
+            "training, inference, calibration monitoring and controlled model promotion",
+            "tenant-isolated prediction-ledger API and account-scoped model evidence access",
             "notification delivery and persisted alert preferences",
             "user authentication and tenant isolation",
             "native bookmaker-specific booking-code decoders/encoders and independent validation; third-party provider integration requires an API key and explicit per-request consent",
@@ -216,6 +237,84 @@ def odds_comparison(payload: dict[str, Any]):
         raise _bad_request(exc) from exc
 
 
+def _require_model_registry_operator(token: str | None) -> None:
+    """Fail closed: model metadata writes are restricted to an operator secret."""
+    expected = os.getenv("FOOTBALL_INTEL_MODEL_REGISTRY_TOKEN", "")
+    if not expected:
+        raise HTTPException(status_code=503, detail="model_registry_operator_token_not_configured")
+    if not token or not secrets.compare_digest(token, expected):
+        raise HTTPException(status_code=403, detail="model_registry_operator_access_required")
+
+
+@router.post("/models/feature-snapshots")
+def create_point_in_time_feature_snapshot(
+    payload: dict[str, Any],
+    x_model_registry_token: str | None = Header(default=None),
+):
+    _require_model_registry_operator(x_model_registry_token)
+    try:
+        return temporal_model_registry.create_feature_snapshot(payload)
+    except ValueError as exc:
+        raise _bad_request(exc) from exc
+
+
+@router.get("/models/feature-snapshots")
+def list_point_in_time_feature_snapshots(
+    entity_type: str | None = None,
+    entity_id: str | None = None,
+    limit: int = Query(default=100, ge=1, le=500),
+    x_model_registry_token: str | None = Header(default=None),
+):
+    _require_model_registry_operator(x_model_registry_token)
+    try:
+        return {"snapshots": temporal_model_registry.list_feature_snapshots(
+            entity_type=entity_type, entity_id=entity_id, limit=limit
+        )}
+    except ValueError as exc:
+        raise _bad_request(exc) from exc
+
+
+@router.get("/models/feature-snapshots/{snapshot_id}")
+def get_point_in_time_feature_snapshot(
+    snapshot_id: str,
+    x_model_registry_token: str | None = Header(default=None),
+):
+    _require_model_registry_operator(x_model_registry_token)
+    try:
+        return temporal_model_registry.get_feature_snapshot(snapshot_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="feature snapshot not found") from exc
+
+
+@router.post("/models/registry")
+def register_model_version(
+    payload: dict[str, Any],
+    x_model_registry_token: str | None = Header(default=None),
+):
+    _require_model_registry_operator(x_model_registry_token)
+    try:
+        return temporal_model_registry.register_model_version(payload)
+    except ValueError as exc:
+        raise _bad_request(exc) from exc
+
+
+@router.get("/models/registry")
+def list_registered_model_versions(
+    sport: str | None = None,
+    market_family: str | None = None,
+    task: str | None = None,
+    limit: int = Query(default=100, ge=1, le=500),
+    x_model_registry_token: str | None = Header(default=None),
+):
+    _require_model_registry_operator(x_model_registry_token)
+    try:
+        return {"models": temporal_model_registry.list_model_versions(
+            sport=sport, market_family=market_family, task=task, limit=limit
+        )}
+    except ValueError as exc:
+        raise _bad_request(exc) from exc
+
+
 @router.post("/models/backtest")
 def model_backtest(payload: dict[str, Any]):
     try:
@@ -232,6 +331,25 @@ def model_backtest(payload: dict[str, Any]):
             }
         return result
     except (KeyError, ValueError) as exc:
+        raise _bad_request(ValueError(str(exc))) from exc
+
+
+@router.post("/models/compare")
+def model_comparison(payload: dict[str, Any]):
+    """Compare supplied forecast snapshots on their common verified sample.
+
+    The endpoint is stateless: it does not read or expose another account's
+    stored predictions. Callers must supply outcome_verified=true only when
+    they have independently verified the result.
+    """
+    try:
+        return compare_model_forecasts(
+            payload.get("forecasts", []),
+            class_order=payload["class_order"],
+            minimum_common_events=int(payload.get("minimum_common_events", 5)),
+            calibration_bins=int(payload.get("calibration_bins", 10)),
+        )
+    except (KeyError, TypeError, ValueError) as exc:
         raise _bad_request(ValueError(str(exc))) from exc
 
 
@@ -434,7 +552,8 @@ def convert_bookmaker_booking_code(payload: dict[str, Any]):
                 market_snapshot_store.recent_snapshots(providers, limit=snapshot_limit)
                 if providers else []
             )
-            return build_verified_stored_destination_offers(
+            snapshots, quality_excluded = _quality_passed_market_snapshots(snapshots)
+            result = build_verified_stored_destination_offers(
                 source_bookmaker_id=source_operator_id,
                 destination_bookmaker_id=destination_operator_id,
                 source_legs=canonical_legs,
@@ -446,6 +565,8 @@ def convert_bookmaker_booking_code(payload: dict[str, Any]):
                 settlement_profiles=settlement_rule_registry.list_profiles(),
                 max_age_seconds=max_age_seconds,
             )
+            result["quality_excluded_snapshot_count"] = quality_excluded
+            return result
 
         result = convert_booking_code(
             source_operator_id=source_operator_id,
@@ -858,6 +979,7 @@ def bet_slip_portability_check_stored(payload: dict[str, Any]):
             market_snapshot_store.recent_snapshots(providers, limit=snapshot_limit)
             if providers else []
         )
+        snapshots, quality_excluded = _quality_passed_market_snapshots(snapshots)
         collected = build_verified_stored_destination_offers(
             source_bookmaker_id=source_bookmaker_id,
             destination_bookmaker_id=destination_bookmaker_id,
@@ -879,6 +1001,7 @@ def bet_slip_portability_check_stored(payload: dict[str, Any]):
         )
         result["data_source"] = collected["data_source"]
         result["stored_observation_counts"] = collected["counts"]
+        result["quality_excluded_snapshot_count"] = quality_excluded
         result["snapshot_limit"] = snapshot_limit
         result["freshness_threshold_seconds"] = max_age_seconds
         result["verification_note"] = (

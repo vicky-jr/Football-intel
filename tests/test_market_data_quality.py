@@ -111,3 +111,40 @@ def test_same_market_id_across_bookmakers_is_not_a_false_duplicate():
     result = audit_market_batch(provider_id="p", event=valid_event(), markets=markets)
     assert result["status"] == "pass"
     assert result["finding_counts"] == {"error": 0, "warning": 0}
+
+
+
+def test_stored_snapshot_quality_requires_originating_scan_and_event_audit():
+    from app.services.market_data_quality import stored_snapshot_quality
+
+    snapshot = {"scan_id": "scan-1"}
+    class Store:
+        def scan_history(self, limit=500):
+            return [{
+                "scan_id": "scan-1",
+                "report": {
+                    "data_quality_audits": [{
+                        "source_event_id": "event-1",
+                        "status": "pass",
+                        "safe_for_downstream_processing": True,
+                        "finding_counts": {"error": 0, "warning": 0},
+                        "findings": [],
+                    }]
+                },
+            }]
+    result = stored_snapshot_quality(Store(), snapshot, "event-1")
+    assert result["safe_for_downstream_processing"] is True
+    assert result["status"] == "pass"
+    assert stored_snapshot_quality(Store(), snapshot, "other-event")["status"] == "event_audit_not_found"
+
+
+def test_stored_snapshot_quality_fails_closed_without_scan_or_audit():
+    from app.services.market_data_quality import stored_snapshot_quality
+
+    class Store:
+        def scan_history(self, limit=500):
+            return []
+    result = stored_snapshot_quality(Store(), {"scan_id": "missing"}, "event-1")
+    assert result["safe_for_downstream_processing"] is False
+    assert result["status"] == "originating_scan_not_found"
+    assert stored_snapshot_quality(Store(), {}, "event-1")["status"] == "missing_audit"

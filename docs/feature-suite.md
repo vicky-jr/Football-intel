@@ -265,3 +265,16 @@ The audit is deliberately limited: it cannot prove that a provider is truthful, 
 an event or participant is correctly identified, that market settlement semantics are
 correct, or that a bookmaker's full market inventory was returned. Those remain separate
 verification gates. A passing structural audit is not a prediction or a confidence score.
+
+
+## Model registry and prediction evidence
+
+- Versioned model metadata and immutable point-in-time feature snapshots are persisted in SQLite.
+- Registry endpoints require `FOOTBALL_INTEL_MODEL_REGISTRY_TOKEN`; missing configuration returns a fail-closed response.
+- The append-only prediction ledger records probability distributions, model versions, timestamps, feature snapshot references and source provenance. Outcome history is append-only, supports corrections, and exposes only verified, non-disputed outcomes to evaluation.
+- Paired comparison evaluates models on identical verified event/start/market/selection observations. Lower Brier, log-loss and calibration error are descriptive indicators, not proof of future performance.
+- The ledger service is not exposed through public API routes pending tenant/account ownership isolation.
+
+## Persisted market-quality enforcement
+
+Fixture discovery, selection preview/confirmation, odds-movement history and stored destination-offer construction require a matching per-event structural quality pass from the originating scan. Missing or non-pass audits fail closed. This gate does not prove provider authenticity, settlement equivalence or complete market coverage.

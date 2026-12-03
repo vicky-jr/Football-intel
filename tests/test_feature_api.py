@@ -336,6 +336,10 @@ def test_confirm_stored_fixture_selection_api_requires_fresh_evidence_and_explic
       "selections": [{"source_selection_id": "home", "name": "Arsenal", "odds_decimal": 1.85}],
      }],
     }]
+   def scan_history(self, limit=500):
+    return [{"scan_id": "api-review-scan", "report": {"data_quality_audits": [{
+     "source_event_id": "event-1", "status": "pass", "safe_for_downstream_processing": True,
+    }]}}]
    def event_sport(self, provider, event_id):
     return "football"
   class VerifiedRegistry:
@@ -389,6 +393,10 @@ def test_multi_leg_selection_confirmation_api_is_all_or_nothing(monkeypatch):
       ],
      }],
     }]
+   def scan_history(self, limit=500):
+    return [{"scan_id": "batch-scan", "report": {"data_quality_audits": [{
+     "source_event_id": "event-1", "status": "pass", "safe_for_downstream_processing": True,
+    }]}}]
    def event_sport(self, provider, event_id):
     return "football"
   class VerifiedRegistry:
@@ -508,3 +516,68 @@ def test_integrations_status_does_not_equate_a_key_with_live_access(monkeypatch)
  assert all(item["complete_market_coverage"] == "not_established" for item in body["integrations"])
  assert "configured-but-not-connected" not in str(body)
  assert "third-key-must-not-leak" not in str(body)
+
+
+
+def test_model_comparison_api_uses_verified_common_sample_only():
+ forecasts = []
+ for model_id, version, confidence in [("baseline", "1", 0.60), ("candidate", "2", 0.65)]:
+  for index, outcome in enumerate(["home", "away", "draw", "home", "away"]):
+   probabilities = {
+    "home": confidence if outcome == "home" else (1-confidence)/2,
+    "draw": confidence if outcome == "draw" else (1-confidence)/2,
+    "away": confidence if outcome == "away" else (1-confidence)/2,
+   }
+   forecasts.append({
+    "model_id": model_id,
+    "model_version": version,
+    "canonical_event_id": f"event-{index}",
+    "event_start": f"2026-12-{index+1:02d}T18:00:00Z",
+    "predicted_at": f"2026-12-{index+1:02d}T10:00:00Z",
+    "market_key": "three_way_result",
+    "selection_key": "full_time",
+    "probabilities": probabilities,
+    "outcome": outcome,
+    "outcome_verified": True,
+   })
+ forecasts.append({**forecasts[0], "model_id": "baseline", "canonical_event_id": "not-verified", "outcome_verified": False})
+ response = client.post("/api/v1/models/compare", json={
+  "forecasts": forecasts, "class_order": ["home", "draw", "away"],
+  "minimum_common_events": 5,
+ })
+ assert response.status_code == 200
+ body = response.json()
+ assert body["status"] == "compared"
+ assert body["common_sample_size"] == 5
+ assert body["rejected_unverified_count"] == 1
+ assert len(body["paired_deltas"]) == 1
+
+
+def test_model_comparison_api_rejects_missing_class_order():
+ response = client.post("/api/v1/models/compare", json={"forecasts": []})
+ assert response.status_code == 422
+
+
+def test_model_registry_endpoints_fail_closed_without_operator_token(monkeypatch):
+ monkeypatch.delenv("FOOTBALL_INTEL_MODEL_REGISTRY_TOKEN", raising=False)
+ response = client.get("/api/v1/models/registry")
+ assert response.status_code == 503
+ assert response.json()["detail"] == "model_registry_operator_token_not_configured"
+
+
+def test_odds_movement_api_fails_closed_when_snapshot_has_no_quality_audit(monkeypatch):
+ from app import main as main_module
+
+ class StoreWithoutAudit:
+  def snapshots_for_event(self, provider, event_id, limit=1):
+   return [{"scan_id": "scan-missing", "captured_at": "2026-12-03T10:00:00Z", "markets": []}]
+  def scan_history(self, limit=500):
+   return []
+  def selection_price_history(self, *args, **kwargs):
+   raise AssertionError("unverified snapshot must not reach price history")
+
+ monkeypatch.setattr(main_module, "market_store", StoreWithoutAudit())
+ response = client.get("/api/v1/providers/feed-a/events/event-1/markets/market-1/selections/home/movement")
+ assert response.status_code == 200
+ assert response.json()["status"] == "blocked_market_data_quality"
+ assert response.json()["observations"] == []
