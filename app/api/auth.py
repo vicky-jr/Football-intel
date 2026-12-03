@@ -203,6 +203,8 @@ def export_account_data(request: Request):
         risk_ledger,
         submission_store,
         workspace_store,
+        prediction_ledger_for_owner,
+        delete_prediction_ledger_for_owner,
     )
 
     user_id = str(user["user_id"])
@@ -218,6 +220,7 @@ def export_account_data(request: Request):
         },
         "data": {
             "bet_slip_submissions": submission_store.export_all(user_id),
+            "prediction_ledger": prediction_ledger_for_owner(user_id).list_forecasts(limit=1000),
             "analyst_workspace": workspace_store.export_owner_data(user_id),
             "risk_ledger": risk_ledger.export_user_data(user_id),
             "market_alerts": alert_store.export_owner_data(user_id),
@@ -229,6 +232,7 @@ def export_account_data(request: Request):
             "provider_api_keys": "never exported",
             "original_uploaded_images": "not retained by the intake service",
             "ai_review_packets_and_results": "not persisted by the AI Research Council",
+            "prediction_ledger": "included; account-scoped forecasts and outcome history",
             "shared_provider_snapshots_and_bookmaker_reference_data": (
                 "shared platform data, not private account-owned records"
             ),
@@ -276,6 +280,10 @@ def delete_account(payload: dict[str, Any], request: Request, response: Response
         raise HTTPException(status_code=403, detail="password_confirmation_failed")
 
     auth_store.clear_attempts(delete_rate_key)
+    try:
+        deleted_records["prediction_ledger_files"] = int(delete_prediction_ledger_for_owner(user_id))
+    except OSError as exc:
+        raise HTTPException(status_code=500, detail="account_deleted_prediction_ledger_cleanup_failed") from exc
     _clear_session_cookies(response)
     return {
         "status": "account_deleted",
