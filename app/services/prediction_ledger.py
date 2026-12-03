@@ -180,8 +180,8 @@ class PredictionLedger:
         version_value = _required_text(model_version, "model_version")
         predicted = _parse_timestamp(predicted_at, "predicted_at")
         starts = _parse_timestamp(event_start, "event_start")
-        if predicted > starts:
-            raise ValueError("forecast timestamp occurs after event start (temporal leakage)")
+        if predicted >= starts:
+            raise ValueError("forecast timestamp must be strictly before event start (temporal leakage)")
         probs = _validate_probabilities(probabilities)
         odds = _validate_odds(offered_odds)
         if evidence is not None and not isinstance(evidence, list):
