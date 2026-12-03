@@ -193,6 +193,10 @@ No provider is connected automatically until the server operator configures it. 
 
 Start the API locally, then open `http://localhost:8000/app` for the initial bet-slip review workspace. It supports written notes and PNG/JPEG/WebP OCR intake, fixture candidate search against locally stored snapshots, exact bookmaker-market-selection review, individual confirmation and all-or-nothing multi-leg mapping resolution. A fully resolved canonical slip can then be checked against stored destination-bookmaker observations through verified bookmaker links, canonical mappings and comparable settlement profiles. The workspace labels those prices as historical observations, displays per-leg mapping blockers and never generates booking codes or places bets. AI prediction and AI-assisted selection improvement are shown as not yet available until validated models and their evidence pipelines are implemented. The current workspace is an engineering MVP. Production authentication is available through the account/session foundation, but email verification, password recovery, MFA, deployment hardening and a formal security review are still outstanding.
 
+## Accounts and deployment
+
+See [the account, credentials and owner-action checklist](docs/accounts-and-owner-actions.md) for the exact provider accounts, secret names, hosting requirements and steps that require the owner. See [deployment operations](docs/deployment.md) for the Docker setup and production security requirements.
+
 ## Running locally
 
 Python 3.11 or 3.12 is exercised in CI.
