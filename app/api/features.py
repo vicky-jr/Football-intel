@@ -190,6 +190,8 @@ def feature_catalogue():
             "visual fixture understanding, validated AI prediction and selection-improvement execution from user images or notes",
             "authenticated manual correction/replacement controls and destination-offer review UI",
             "deployed sport/market prediction models with prospective validation",
+            "training, inference, calibration monitoring and controlled model promotion",
+            "tenant-isolated prediction-ledger API and account-scoped model evidence access",
             "notification delivery and persisted alert preferences",
             "user authentication and tenant isolation",
             "native bookmaker-specific booking-code decoders/encoders and independent validation; third-party provider integration requires an API key and explicit per-request consent",
