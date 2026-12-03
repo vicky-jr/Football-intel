@@ -11,6 +11,7 @@ import re
 from typing import Any
 
 from app.services.event_matching import normalize_label
+from app.services.market_data_quality import stored_snapshot_quality
 
 _EVENT_SPLIT = re.compile(r"\s+(?:vs?\.?|v\.?)\s+|\s+[–—-]\s+", re.IGNORECASE)
 
@@ -141,6 +142,7 @@ def search_stored_fixture_candidates(
     home_query, away_query = _query_participants(description)
     records = store.fixture_candidates(providers=providers, sport=sport, limit=20000)
     ranked = []
+    quality_excluded_count = 0
     for event in records:
         home, away = _event_participants(event)
         if sport and normalize_label(event.get("sport")) != normalize_label(sport):
@@ -180,6 +182,10 @@ def search_stored_fixture_candidates(
             continue
 
         latest = event.get("latest_snapshot") if isinstance(event.get("latest_snapshot"), dict) else {}
+        quality = stored_snapshot_quality(store, latest, str(event.get("source_event_id") or ""))
+        if not quality.get("safe_for_downstream_processing"):
+            quality_excluded_count += 1
+            continue
         captured = _timestamp(latest.get("captured_at"))
         age = max(0.0, (current - captured).total_seconds()) if captured else None
         freshness = (
@@ -211,6 +217,7 @@ def search_stored_fixture_candidates(
                 "snapshot_count": latest.get("snapshot_count", 0),
                 "age_seconds": round(age) if age is not None else None,
                 "freshness": freshness,
+                "quality_audit": quality,
                 "markets": _market_summary(latest),
             },
         })
@@ -231,9 +238,10 @@ def search_stored_fixture_candidates(
             "minimum_score": minimum_score,
         },
         "candidate_count": len(candidates),
+        "quality_excluded_count": quality_excluded_count,
         "candidates": candidates,
         "confirmation_policy": "No candidate is automatically confirmed or linked. User confirmation and verified event/market/selection mappings are still required.",
-        "data_scope": "Only provider events with locally persisted market snapshots are searched; this is not a global live fixture catalogue.",
+        "data_scope": "Only provider events with locally persisted market snapshots and a recorded quality-pass audit are searched; this is not a global live fixture catalogue.",
         "next_step": (
             "Review the event and market evidence, select the intended provider event, then confirm provider-native market and selection IDs."
             if candidates else
