@@ -508,3 +508,22 @@ def test_integrations_status_does_not_equate_a_key_with_live_access(monkeypatch)
  assert all(item["complete_market_coverage"] == "not_established" for item in body["integrations"])
  assert "configured-but-not-connected" not in str(body)
  assert "third-key-must-not-leak" not in str(body)
+
+
+
+def test_odds_movement_api_fails_closed_when_snapshot_has_no_quality_audit(monkeypatch):
+ from app import main as main_module
+
+ class StoreWithoutAudit:
+  def snapshots_for_event(self, provider, event_id, limit=1):
+   return [{"scan_id": "scan-missing", "captured_at": "2026-12-03T10:00:00Z", "markets": []}]
+  def scan_history(self, limit=500):
+   return []
+  def selection_price_history(self, *args, **kwargs):
+   raise AssertionError("unverified snapshot must not reach price history")
+
+ monkeypatch.setattr(main_module, "market_store", StoreWithoutAudit())
+ response = client.get("/api/v1/providers/feed-a/events/event-1/markets/market-1/selections/home/movement")
+ assert response.status_code == 200
+ assert response.json()["status"] == "blocked_market_data_quality"
+ assert response.json()["observations"] == []
