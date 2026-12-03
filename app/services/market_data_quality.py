@@ -27,7 +27,12 @@ def audit_market_batch(
     event: dict[str, Any],
     markets: list[dict[str, Any]],
 ) -> dict[str, Any]:
-    """Audit event/market/selection structure and return traceable findings."""
+    """Audit event/market/selection structure and return traceable findings.
+
+    Market IDs are not globally unique across bookmaker books, so duplicate market
+    IDs are intentionally not treated as errors at this flattened batch level.
+    Selection IDs are checked only within each individual market observation.
+    """
     if not isinstance(provider_id, str) or not provider_id.strip():
         raise ValueError("provider_id is required")
     if not isinstance(event, dict):
@@ -65,7 +70,6 @@ def audit_market_batch(
         add("markets_empty", "warning", "markets",
             "No markets were supplied; this is not evidence of complete market coverage.")
 
-    market_ids: list[str] = []
     selection_ids_by_market: dict[str, list[str]] = {}
     for mi, market in enumerate(markets):
         path = f"markets[{mi}]"
@@ -77,8 +81,6 @@ def audit_market_batch(
         if not market_id:
             add("market_id_missing", "warning", f"{path}.source_market_id",
                 "Provider-native market ID is missing.")
-        else:
-            market_ids.append(market_id)
 
         if not str(market.get("name") or "").strip():
             add("market_name_missing", "error", f"{path}.name",
@@ -119,9 +121,6 @@ def audit_market_batch(
                     "Decimal odds must be a finite number greater than 1.0.")
         selection_ids_by_market[f"{mi}"] = selection_ids
 
-    for duplicate in sorted(k for k, count in Counter(market_ids).items() if count > 1):
-        add("duplicate_market_id", "error", "markets",
-            f"Provider-native market ID {duplicate!r} occurs more than once.")
     for market_index, ids in selection_ids_by_market.items():
         for duplicate in sorted(k for k, count in Counter(ids).items() if count > 1):
             add("duplicate_selection_id", "error",
