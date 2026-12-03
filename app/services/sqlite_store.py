@@ -343,7 +343,7 @@ class SQLiteMarketStore:
                 """
             ).fetchall()
 
-        coverage: dict[tuple[str, str, str, str, str], dict[str, Any]] = {}
+        coverage: dict[tuple[str, str, str, str, str, str, str], dict[str, Any]] = {}
         for row in rows:
             markets = json.loads(row["markets_json"])
             if not isinstance(markets, list):
@@ -359,7 +359,8 @@ class SQLiteMarketStore:
                 market_name = market.get("name")
                 key = (
                     str(row["provider"]), str(book_id), str(row["sport"] or "unknown"),
-                    str(market_id or "unknown"), str(market.get("period") or ""),
+                    str(row["competition"] or "unknown"), str(market_id or "unknown"),
+                    str(market.get("period") or ""), str(market.get("line") or ""),
                 )
                 item = coverage.setdefault(
                     key,
@@ -368,10 +369,11 @@ class SQLiteMarketStore:
                         "source_book_id": key[1],
                         "source_book_name": str(book_name or book_id),
                         "sport": key[2],
-                        "competition": row["competition"],
-                        "source_market_id": key[3] if key[3] != "unknown" else None,
+                        "competition": key[3],
+                        "source_market_id": key[4] if key[4] != "unknown" else None,
                         "market_name": str(market_name or market_id or "unknown"),
-                        "period": key[4] or None,
+                        "period": key[5] or None,
+                        "line": key[6] or None,
                         "event_ids": set(),
                         "observation_count": 0,
                         "selection_observations": 0,
