@@ -386,3 +386,5 @@ server-side secret presence (never secret values), locally persisted scan summar
 provider health records and the global bookmaker candidate directory. Its status
 endpoint makes no external provider calls. A configured key is not treated as proof
 of entitlement or commercial data rights, and directory presence is not live access.
+
+- **Prediction performance ledger:** append-only forecast snapshots preserve probabilities, offered odds, model/version, event and prediction timestamps, optional feature-snapshot ID, and evidence/source references. Outcomes and corrections are appended with provenance rather than overwriting history. This is a persistence foundation; it does not generate predictions or automatically verify results.
