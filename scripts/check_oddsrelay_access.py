@@ -70,14 +70,49 @@ def _raw_coverage_summary(coverage: dict[str, Any]) -> dict[str, Any]:
                 timestamp = details.get("last_seen")
                 if isinstance(timestamp, str):
                     last_seen.append(timestamp)
+    valid_bookmakers = [
+        item for item in rows
+        if isinstance(item, dict) and item.get("key")
+    ]
+
+    def normalize_name(value: Any) -> str:
+        return "".join(character for character in str(value).casefold() if character.isalnum())
+
+    requested = {
+        "sportybet": ("sportybet", "sporty bet"),
+        "bet9ja": ("bet9ja", "bet 9ja"),
+    }
+    bookmaker_presence: dict[str, dict[str, Any]] = {}
+    for operator_id, aliases in requested.items():
+        matches = []
+        for bookmaker in valid_bookmakers:
+            source_name = bookmaker.get("title") or bookmaker.get("name") or bookmaker.get("key")
+            source_key = bookmaker.get("key")
+            candidates = {normalize_name(source_name), normalize_name(source_key)}
+            if any(normalize_name(alias) in candidates for alias in aliases):
+                matches.append({
+                    "source_book_id": str(source_key),
+                    "source_book_name": str(source_name),
+                })
+        bookmaker_presence[operator_id] = {
+            "status": "observed_in_key_scope" if matches else "not_observed_in_key_scope",
+            "matches": matches,
+            "interpretation": (
+                "A source bookmaker identity was returned in this API key's raw coverage."
+                if matches else
+                "No matching source identity was returned in this API key's raw coverage. "
+                "This does not prove the bookmaker is unsupported by OddsRelay in every "
+                "region, product, or plan."
+            ),
+        }
+
     return {
         "raw_product_present": True,
-        "bookmakers_in_key_scope": len([
-            item for item in rows if isinstance(item, dict) and item.get("key")
-        ]),
+        "bookmakers_in_key_scope": len(valid_bookmakers),
         "sports_in_key_scope": sorted(sports),
         "venue_sport_event_observations": event_observations,
         "latest_last_seen": max(last_seen) if last_seen else None,
+        "requested_bookmaker_presence": bookmaker_presence,
     }
 
 
