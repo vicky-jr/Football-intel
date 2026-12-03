@@ -94,6 +94,8 @@
   the provider publishes all required inputs and algorithms.
 
 ### 6. Product security and delivery
+- [x] Add an installable Progressive Web App shell with a standalone manifest, app icon, root-scoped service worker and offline app-shell fallback. The worker caches only public static assets; account/API responses are explicitly excluded.
+- Build native Android and iOS clients after the mobile web workflow and API contracts are stable; the PWA is an installable web app, not a native application.
 - [x] Add an authenticated JSON account export and password-confirmed account deletion. Export includes known private account records; deletion atomically removes the user, sessions and known account-owned SQLite records while retaining shared platform data.
 - Complete remaining identity lifecycle: email verification, password reset, MFA, administrator provisioning/RBAC, security-event alerting and session-management hardening.
 - [x] Add a Chromium browser end-to-end test for the core text-slip → fixture/market review → full-slip confirmation → destination-offer comparison flow, using deterministic API fixtures and exercising the real served UI.
