@@ -393,3 +393,5 @@ of entitlement or commercial data rights, and directory presence is not live acc
   when a batch needs review; downstream enforcement of the audit status is still being
   implemented. Passing the structural audit does not prove source
   authenticity, settlement correctness or complete bookmaker market coverage.
+
+- Persisted market-quality audit gates: fixture discovery, selection review/confirmation, odds-movement history and destination-offer construction require a matching quality-pass record; missing audits fail closed.
