@@ -253,9 +253,12 @@ Search results cover only fixtures present in local persisted provider snapshots
 
 Implemented foundation: a deterministic structural audit checks event identity and
 sport fields, timezone-aware start times, market and selection structure, duplicate
-provider-native IDs, and finite decimal prices. Findings are returned with stable codes,
-severity, JSON-style paths and a pass/review/fail status through
-`POST /api/v1/data-quality/market-batch`.
+provider-native IDs, and finite decimal prices. It runs both through
+`POST /api/v1/data-quality/market-batch` and automatically on each provider event-market
+batch during ingestion. Findings, per-event pass/review/fail status and counts are
+included in persisted scan history. Raw observations are retained for diagnosis even
+when a batch requires review; a warning or error marks the scan partial and sets the
+batch as unsafe for downstream decision use.
 
 The audit is deliberately limited: it cannot prove that a provider is truthful, that
 an event or participant is correctly identified, that market settlement semantics are
