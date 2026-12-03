@@ -273,6 +273,8 @@ def delete_account(payload: dict[str, Any], request: Request, response: Response
     if auth_store.is_rate_limited(delete_rate_key):
         raise HTTPException(status_code=429, detail="too_many_account_deletion_attempts")
 
+    from app.api.features import delete_prediction_ledger_for_owner
+
     deleted_records = auth_store.delete_account(user_id, password)
     if deleted_records is None:
         auth_store.record_failed_attempt(delete_rate_key)
