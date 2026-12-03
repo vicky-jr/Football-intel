@@ -18,6 +18,8 @@ to predict the next independent outcome.
 
 ## Current capability foundations
 
+- **Installable mobile web app:** the browser workspace has a standalone PWA manifest, app icon and root-scoped service worker. Offline caching is limited to the public app shell; private account/API responses are never cached. Native Android and iOS clients remain future work.
+
 - **Provider-neutral ingestion:** provider registry, bounded async discovery, partial
   failure/coverage-warning reporting and timestamped SQLite market snapshots.
 - **Sportradar Prematch adapter:** documented v2 Books, Sports, Competition, Schedule
@@ -390,8 +392,9 @@ of entitlement or commercial data rights, and directory presence is not live acc
 - **Market data quality audit:** deterministic checks run on provider market batches
   during ingestion and through a review endpoint. Severity-coded findings and
   per-event statuses are persisted in scan history. Raw observations are retained even
-  when a batch needs review; downstream enforcement of the audit status is still being
-  implemented. Passing the structural audit does not prove source
-  authenticity, settlement correctness or complete bookmaker market coverage.
+  when a batch needs review. Critical fixture, selection, odds-history and destination-offer
+  paths require a recorded quality pass; missing audits fail closed. Passing the structural
+  audit does not prove source authenticity, settlement correctness or complete market coverage.
+
 
 - Persisted market-quality audit gates: fixture discovery, selection review/confirmation, odds-movement history and destination-offer construction require a matching quality-pass record; missing audits fail closed.
