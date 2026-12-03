@@ -372,11 +372,12 @@ def list_account_predictions(
     canonical_event_id: str | None = None,
     model_id: str | None = None,
     limit: int = Query(default=100, ge=1, le=1000),
+    offset: int = Query(default=0, ge=0),
 ):
     owner = _owner_from_request(request, owner_id)
     try:
         return {"forecasts": prediction_ledger_for_owner(owner).list_forecasts(
-            canonical_event_id=canonical_event_id, model_id=model_id, limit=limit
+            canonical_event_id=canonical_event_id, model_id=model_id, limit=limit, offset=offset
         )}
     except ValueError as exc:
         raise _bad_request(exc) from exc
@@ -388,11 +389,12 @@ def list_account_evaluable_predictions(
     owner_id: str | None = None,
     model_id: str | None = None,
     limit: int = Query(default=1000, ge=1, le=1000),
+    offset: int = Query(default=0, ge=0),
 ):
     owner = _owner_from_request(request, owner_id)
     try:
         return {"forecasts": prediction_ledger_for_owner(owner).list_evaluable_forecasts(
-            model_id=model_id, limit=limit
+            model_id=model_id, limit=limit, offset=offset
         )}
     except ValueError as exc:
         raise _bad_request(exc) from exc
