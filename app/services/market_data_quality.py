@@ -144,3 +144,39 @@ def audit_market_batch(
             "A passing audit is not a prediction or a probability of success.",
         ],
     }
+
+
+def stored_snapshot_quality(store: Any, snapshot: dict[str, Any], source_event_id: str) -> dict[str, Any]:
+    """Resolve the immutable ingestion audit for a stored snapshot.
+
+    Fail closed when the originating scan/audit is unavailable: a snapshot without
+    a traceable quality-pass record must not enter selection or fixture workflows.
+    """
+    scan_id = snapshot.get("scan_id")
+    if not isinstance(scan_id, str) or not scan_id.strip():
+        return {"status": "missing_audit", "safe_for_downstream_processing": False}
+    history_method = getattr(store, "scan_history", None)
+    if not callable(history_method):
+        return {"status": "audit_store_unavailable", "safe_for_downstream_processing": False}
+    scans = history_method(limit=500)
+    scan = next((item for item in scans if item.get("scan_id") == scan_id), None)
+    if not scan:
+        return {"status": "originating_scan_not_found", "safe_for_downstream_processing": False}
+    report = scan.get("report") if isinstance(scan.get("report"), dict) else {}
+    audits = report.get("data_quality_audits")
+    if not isinstance(audits, list):
+        return {"status": "audit_record_missing", "safe_for_downstream_processing": False}
+    audit = next((
+        item for item in audits
+        if isinstance(item, dict) and item.get("source_event_id") == source_event_id
+    ), None)
+    if not audit:
+        return {"status": "event_audit_not_found", "safe_for_downstream_processing": False}
+    safe = audit.get("safe_for_downstream_processing") is True and audit.get("status") == "pass"
+    return {
+        "status": audit.get("status", "unknown") if safe else "quality_gate_blocked",
+        "safe_for_downstream_processing": safe,
+        "finding_counts": audit.get("finding_counts", {}),
+        "findings": audit.get("findings", []),
+        "scan_id": scan_id,
+    }
