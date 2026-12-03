@@ -31,10 +31,10 @@ class MockProvider:
         assert competition_id == "league-1"
         assert date == "2026-11-28"
         return [
-            ProviderEvent("mock", "event-1", "football", "league-1", "A v B", None, "scheduled"),
+            ProviderEvent("mock", "event-1", "football", "league-1", "A v B", "2026-11-28T12:00:00+00:00", "scheduled"),
             # Duplicate delivery should be scanned once per provider/event in this run.
-            ProviderEvent("mock", "event-1", "football", "league-1", "A v B", None, "scheduled"),
-            ProviderEvent("mock", "event-2", "football", "league-1", "C v D", None, "scheduled"),
+            ProviderEvent("mock", "event-1", "football", "league-1", "A v B", "2026-11-28T12:00:00+00:00", "scheduled"),
+            ProviderEvent("mock", "event-2", "football", "league-1", "C v D", "2026-11-28T13:00:00+00:00", "scheduled"),
         ]
 
     async def get_event_markets(self, event, package):
