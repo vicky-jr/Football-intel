@@ -201,6 +201,16 @@ def test_account_data_export_is_scoped_complete_and_excludes_auth_secrets():
     owner_records = _seed_private_account_records(owner["user_id"], "owner")
     _seed_private_account_records(foreign["user_id"], "foreign")
     auth_store.record_security_event(owner["user_id"], "login_succeeded")
+    from app.api.features import prediction_ledger_for_owner
+    prediction_ledger_for_owner(owner["user_id"]).record_forecast(
+        forecast_id="export-forecast-owner",
+        canonical_event_id="owner-event", sport="football", market_key="match_result",
+        selection_key="home", predicted_at="2026-12-01T10:00:00Z",
+        event_start="2026-12-01T18:00:00Z",
+        probabilities={"home": 0.6, "draw": 0.2, "away": 0.2},
+        model_id="baseline", model_version="1.0",
+    )
+
 
     session_client = TestClient(app)
     context = {
@@ -225,6 +235,7 @@ def test_account_data_export_is_scoped_complete_and_excludes_auth_secrets():
     assert body["account"]["display_name"] == "Owner"
 
     submissions = body["data"]["bet_slip_submissions"]
+    assert [item["forecast_id"] for item in body["data"]["prediction_ledger"]] == ["export-forecast-owner"]
     assert [item["submission_id"] for item in submissions] == [owner_records["submission"]["submission_id"]]
     assert submissions[0]["payload"]["source_evidence"]["extracted_text"] == "owner private slip text"
 
@@ -263,6 +274,17 @@ def test_account_deletion_requires_reauthentication_and_removes_only_owner_data(
     foreign_session = auth_store.create_session(foreign["user_id"])
     own_records = _seed_private_account_records(owner["user_id"], "owner")
     foreign_records = _seed_private_account_records(foreign["user_id"], "foreign")
+    from app.api.features import prediction_ledger_for_owner, _prediction_ledger_path
+    prediction_ledger_for_owner(owner["user_id"]).record_forecast(
+        forecast_id="delete-forecast-owner",
+        canonical_event_id="owner-event", sport="football", market_key="match_result",
+        selection_key="home", predicted_at="2026-12-01T10:00:00Z",
+        event_start="2026-12-01T18:00:00Z",
+        probabilities={"home": 0.6, "draw": 0.2, "away": 0.2},
+        model_id="baseline", model_version="1.0",
+    )
+    owner_ledger_path = _prediction_ledger_path(owner["user_id"])
+
 
     session_client = TestClient(app)
     context = {
@@ -296,6 +318,8 @@ def test_account_deletion_requires_reauthentication_and_removes_only_owner_data(
     assert body["deleted_records"]["alert_rules"] == 1
     assert body["deleted_records"]["alert_events"] == 1
     assert body["deleted_records"]["risk_entries"] == 1
+    assert body["deleted_records"]["prediction_ledger_files"] == 1
+    assert not owner_ledger_path.exists()
     assert auth_store.session_for_token(owner_session["session_token"]) is None
     assert auth_store.session_for_token(foreign_session["session_token"]) is not None
     assert workspace_store.project_owner(own_records["project"]["project_id"]) is None
