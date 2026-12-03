@@ -340,10 +340,6 @@ def test_confirm_stored_fixture_selection_api_requires_fresh_evidence_and_explic
     return [{"scan_id": "api-review-scan", "report": {"data_quality_audits": [{
      "source_event_id": "event-1", "status": "pass", "safe_for_downstream_processing": True,
     }]}}]
-   def scan_history(self, limit=500):
-    return [{"scan_id": "batch-scan", "report": {"data_quality_audits": [{
-     "source_event_id": "event-1", "status": "pass", "safe_for_downstream_processing": True,
-    }]}}]
    def event_sport(self, provider, event_id):
     return "football"
   class VerifiedRegistry:
@@ -397,6 +393,10 @@ def test_multi_leg_selection_confirmation_api_is_all_or_nothing(monkeypatch):
       ],
      }],
     }]
+   def scan_history(self, limit=500):
+    return [{"scan_id": "batch-scan", "report": {"data_quality_audits": [{
+     "source_event_id": "event-1", "status": "pass", "safe_for_downstream_processing": True,
+    }]}}]
    def event_sport(self, provider, event_id):
     return "football"
   class VerifiedRegistry:
