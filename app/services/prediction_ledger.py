@@ -390,7 +390,7 @@ class PredictionLedger:
             effective = record.get("effective_outcome")
             if record.get("outcome_status") != "verified" or not effective:
                 continue
-            eligible.append({**record, "outcome": effective["outcome"]})
+            eligible.append({**record, "outcome": effective["outcome"], "outcome_verified": True})
         return eligible
 
     def list_forecasts(
