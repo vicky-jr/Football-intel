@@ -13,6 +13,7 @@ from app.services.sqlite_store import SQLiteMarketStore
 from app.services.market_movement import summarize_odds_movement
 from app.services.market_taxonomy import MarketTaxonomyRegistry
 from app.services.data_quality import assess_market_freshness
+from app.services.market_data_quality import stored_snapshot_quality
 from app.services.settlement_rules import compare_settlement_profiles
 from app.api.features import router as feature_router, settlement_rule_registry
 from app.api.bookmakers import router as bookmaker_router, configure_market_store
@@ -130,6 +131,10 @@ def event_market_freshness(
     """Assess collection recency separately from provider-source freshness."""
     snapshots = market_store.snapshots_for_event(provider_id, source_event_id, limit=1)
     latest = snapshots[0] if snapshots else None
+    quality = (
+        stored_snapshot_quality(market_store, latest, source_event_id)
+        if latest else {"status": "no_snapshot", "safe_for_downstream_processing": False}
+    )
     results = []
     for market in (latest or {}).get("markets", []):
         results.append({
@@ -145,6 +150,7 @@ def event_market_freshness(
         "provider": provider_id,
         "source_event_id": source_event_id,
         "snapshot_found": latest is not None,
+        "quality_audit": quality,
         "markets": results,
     }
 
@@ -459,6 +465,22 @@ def selection_movement(
 ):
     """Summarize observed decimal-odds movement for one provider-native selection."""
     try:
+        snapshots = market_store.snapshots_for_event(provider_id, source_event_id, limit=limit)
+        quality_checks = [
+            stored_snapshot_quality(market_store, snapshot, source_event_id)
+            for snapshot in snapshots
+        ]
+        blocked = [item for item in quality_checks if item.get("safe_for_downstream_processing") is not True]
+        if blocked:
+            return {
+                "status": "blocked_market_data_quality",
+                "provider": provider_id,
+                "source_event_id": source_event_id,
+                "observations": [],
+                "movement": None,
+                "quality_block_count": len(blocked),
+                "next_step": "Run a provider scan and use only snapshots with a recorded structural quality pass.",
+            }
         history = market_store.selection_price_history(
             provider_id, source_event_id, source_market_id, source_selection_id,
             limit, source_book_id=book_id,
@@ -466,6 +488,7 @@ def selection_movement(
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     return {
+        "status": "available",
         "provider": provider_id,
         "source_event_id": source_event_id,
         "source_market_id": source_market_id,
