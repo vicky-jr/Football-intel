@@ -232,7 +232,6 @@ def export_account_data(request: Request):
             "provider_api_keys": "never exported",
             "original_uploaded_images": "not retained by the intake service",
             "ai_review_packets_and_results": "not persisted by the AI Research Council",
-            "prediction_ledger": "included; account-scoped forecasts and outcome history",
             "shared_provider_snapshots_and_bookmaker_reference_data": (
                 "shared platform data, not private account-owned records"
             ),
