@@ -78,6 +78,11 @@ def test_oddsrelay_access_check_distinguishes_region_catalogue_from_keyed_raw_co
     assert body["region_profile"]["coverage_model"] == "raw"
     assert body["region_profile"]["matched_coverage"] is False
     assert body["regional_bookmakers_discovered"] == 2
+    assert [row["source_book_name"] for row in body["regional_bookmaker_directory"]] == ["sportybet", "betway"]
+    assert body["priority_bookmaker_presence"]["sportybet"]["regional_directory"] == "listed"
+    assert body["priority_bookmaker_presence"]["sportybet"]["keyed_raw_coverage"] == "observed"
+    assert body["priority_bookmaker_presence"]["bet9ja"]["regional_directory"] == "not_listed"
+    assert body["priority_bookmaker_presence"]["bet9ja"]["keyed_raw_coverage"] == "not_observed"
     assert body["catalogue_sport_groups_discovered"] == 2
     assert body["competition_keys_discovered"] == 2
 
