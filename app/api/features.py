@@ -40,7 +40,7 @@ from app.api.bookmakers import bookmaker_directory
 from app.services.ocr import TesseractBetSlipOCR
 from app.services.bookmaker_intelligence import summarize_bookmaker_behaviour
 from app.services.confidence import assess_evidence_confidence
-from app.services.market_data_quality import audit_market_batch
+from app.services.market_data_quality import audit_market_batch, stored_snapshot_quality
 from app.services.event_matching import match_events
 from app.services.game_lab import analyse_game_rounds, verify_seed_commitment
 from app.services.historical_results import HistoricalResultsStore
@@ -70,6 +70,24 @@ router = APIRouter(prefix="/api/v1", tags=["extended-intelligence"])
 
 def _bad_request(exc: ValueError) -> HTTPException:
     return HTTPException(status_code=422, detail=str(exc))
+
+
+
+def _quality_passed_market_snapshots(snapshots: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], int]:
+    """Only pass snapshots whose originating scan contains a structural quality pass."""
+    accepted = []
+    excluded = 0
+    for snapshot in snapshots:
+        quality = stored_snapshot_quality(
+            market_snapshot_store,
+            snapshot,
+            str(snapshot.get("source_event_id") or ""),
+        )
+        if quality.get("safe_for_downstream_processing") is True:
+            accepted.append(snapshot)
+        else:
+            excluded += 1
+    return accepted, excluded
 
 
 def _require_submission_owner(request: Request) -> str:
@@ -434,7 +452,8 @@ def convert_bookmaker_booking_code(payload: dict[str, Any]):
                 market_snapshot_store.recent_snapshots(providers, limit=snapshot_limit)
                 if providers else []
             )
-            return build_verified_stored_destination_offers(
+            snapshots, quality_excluded = _quality_passed_market_snapshots(snapshots)
+            result = build_verified_stored_destination_offers(
                 source_bookmaker_id=source_operator_id,
                 destination_bookmaker_id=destination_operator_id,
                 source_legs=canonical_legs,
@@ -446,6 +465,8 @@ def convert_bookmaker_booking_code(payload: dict[str, Any]):
                 settlement_profiles=settlement_rule_registry.list_profiles(),
                 max_age_seconds=max_age_seconds,
             )
+            result["quality_excluded_snapshot_count"] = quality_excluded
+            return result
 
         result = convert_booking_code(
             source_operator_id=source_operator_id,
@@ -858,6 +879,7 @@ def bet_slip_portability_check_stored(payload: dict[str, Any]):
             market_snapshot_store.recent_snapshots(providers, limit=snapshot_limit)
             if providers else []
         )
+        snapshots, quality_excluded = _quality_passed_market_snapshots(snapshots)
         collected = build_verified_stored_destination_offers(
             source_bookmaker_id=source_bookmaker_id,
             destination_bookmaker_id=destination_bookmaker_id,
@@ -879,6 +901,7 @@ def bet_slip_portability_check_stored(payload: dict[str, Any]):
         )
         result["data_source"] = collected["data_source"]
         result["stored_observation_counts"] = collected["counts"]
+        result["quality_excluded_snapshot_count"] = quality_excluded
         result["snapshot_limit"] = snapshot_limit
         result["freshness_threshold_seconds"] = max_age_seconds
         result["verification_note"] = (
