@@ -278,3 +278,8 @@ verification gates. A passing structural audit is not a prediction or a confiden
 ## Persisted market-quality enforcement
 
 Fixture discovery, selection preview/confirmation, odds-movement history and stored destination-offer construction require a matching per-event structural quality pass from the originating scan. Missing or non-pass audits fail closed. This gate does not prove provider authenticity, settlement equivalence or complete market coverage.
+
+
+## Account-scoped prediction ledger API
+
+Prediction ledgers are stored in separate SQLite files keyed by a one-way digest of the authenticated account ID. In production, the session identity overrides any caller-supplied owner ID. Forecasts, outcome history, list queries and retrievals are isolated per account. User-submitted outcomes are always stored as unverified, even if the request attempts to set `verified=true`. Only the operator-token-protected verified-outcome route can append a verified result. Model comparison of caller-supplied forecast batches is also operator-token protected. Account export includes the owner's ledger; password-confirmed account deletion removes the corresponding ledger file and SQLite sidecars.
