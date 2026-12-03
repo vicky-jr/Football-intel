@@ -1,13 +1,37 @@
+from dataclasses import asdict
 from datetime import datetime, timezone
 
 from app.providers.base import ProviderEvent, ProviderMarket, ProviderSelection
 from app.services.fixture_discovery import search_stored_fixture_candidates
 from app.services.market_inventory import EventMarketSnapshot
 from app.services.sqlite_store import SQLiteMarketStore
+from app.services.market_data_quality import audit_market_batch
+from app.services.ingestion import IngestionReport
 from app.services.selection_review import preview_stored_market_selection
 
 
 NOW = datetime(2026, 11, 28, 18, 0, tzinfo=timezone.utc)
+
+
+
+def _finish_quality_scan(store, scan_id, provider, event_id, start, markets, captured):
+    audit = audit_market_batch(
+        provider_id=provider,
+        event={"source_event_id": event_id, "sport": "football",
+               "name": "Arsenal v Chelsea", "start_time": start},
+        markets=[asdict(market) for market in markets],
+    )
+    report = IngestionReport(
+        provider=provider, scan_date="2026-11-28",
+        started_at=datetime.fromisoformat(captured.replace("Z", "+00:00")),
+    )
+    report.completed_at = datetime.fromisoformat(captured.replace("Z", "+00:00"))
+    report.data_quality_audits = [audit]
+    report.quality_passed_events = int(audit["status"] == "pass")
+    report.quality_review_events = int(audit["status"] == "review")
+    report.quality_failed_events = int(audit["status"] == "fail")
+    store.finish_scan(scan_id, report)
+
 
 
 def _store_with_snapshot(tmp_path, *, market_status="active", captured="2026-11-28T17:55:00+00:00"):
@@ -26,6 +50,8 @@ def _store_with_snapshot(tmp_path, *, market_status="active", captured="2026-11-
         "feed-a", "event-1",
         datetime.fromisoformat(captured.replace("Z", "+00:00")), (market,),
     ), f"scan-{market_status}-{captured}")
+    _finish_quality_scan(store, f"scan-{market_status}-{captured}", "feed-a", "event-1",
+                         "2026-11-28T20:00:00Z", [market], captured)
     return store
 
 
@@ -85,6 +111,8 @@ def test_selection_review_requires_exact_bookmaker_when_market_id_collides(tmp_p
         "feed-a", "event-1", datetime(2026, 11, 28, 17, 56, tzinfo=timezone.utc),
         markets,
     ), "scan-2")
+    _finish_quality_scan(store, "scan-2", "feed-a", "event-1",
+                         "2026-11-28T20:00:00Z", list(markets), "2026-11-28T17:56:00+00:00")
     result = preview_stored_market_selection(
         store=store, provider_id="feed-a", source_event_id="event-1",
         source_market_id="market-1", source_selection_id="home", now=NOW,
@@ -225,6 +253,8 @@ def test_preview_rejects_future_or_malformed_snapshot_timestamps(tmp_path):
                     "UPDATE market_snapshots SET captured_at = ? WHERE scan_id = ?",
                     (captured, scan_id),
                 )
+        _finish_quality_scan(store, scan_id, "feed-a", "event-1",
+                             "2026-11-28T20:00:00Z", [market], "2026-11-28T18:00:00+00:00")
         preview = preview_stored_market_selection(
             store=store, provider_id="feed-a", source_event_id="event-1",
             source_market_id="market-1", source_selection_id="home",
@@ -313,3 +343,40 @@ def test_multi_leg_confirmation_waits_until_every_leg_is_confirmed(tmp_path):
     )
     assert result["status"] == "awaiting_user_confirmation"
     assert result["canonical_legs"] is None
+
+
+
+def test_selection_review_fails_closed_when_quality_audit_is_missing(tmp_path):
+    store = _store_with_snapshot(tmp_path)
+    with store._connection() as connection:
+        connection.execute("UPDATE scan_runs SET report_json = ? WHERE scan_id LIKE 'scan-active-%'", ("{}",))
+    result = preview_stored_market_selection(
+        store=store, provider_id="feed-a", source_event_id="event-1",
+        source_market_id="market-1", source_selection_id="home",
+        source_book_id="book-1", now=NOW,
+    )
+    assert result["status"] == "blocked_market_data_quality"
+    assert result["selection"] is None
+    assert result["quality_audit"]["safe_for_downstream_processing"] is False
+
+
+def test_selection_review_blocks_snapshot_with_quality_warnings(tmp_path):
+    store = _store_with_snapshot(tmp_path)
+    with store._connection() as connection:
+        row = connection.execute(
+            "SELECT report_json FROM scan_runs WHERE scan_id LIKE 'scan-active-%'"
+        ).fetchone()
+        import json
+        report = json.loads(row["report_json"])
+        report["data_quality_audits"][0]["status"] = "review"
+        report["data_quality_audits"][0]["safe_for_downstream_processing"] = False
+        connection.execute(
+            "UPDATE scan_runs SET report_json = ? WHERE scan_id LIKE 'scan-active-%'",
+            (json.dumps(report),),
+        )
+    result = preview_stored_market_selection(
+        store=store, provider_id="feed-a", source_event_id="event-1",
+        source_market_id="market-1", source_selection_id="home",
+        source_book_id="book-1", now=NOW,
+    )
+    assert result["status"] == "blocked_market_data_quality"
