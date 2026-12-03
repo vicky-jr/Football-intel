@@ -30,7 +30,7 @@ This checklist distinguishes accounts that are already available, accounts neede
 - Create an account and obtain an API key.
 - Its public region catalogue does not include Nigeria, so this is not a substitute for the Nigeria feed. It can provide supplementary international comparison data.
 - The documented free Starter plan has a limited monthly credit quota. Sports-catalogue discovery is free; current-odds requests consume credits according to markets × regions.
-- Add `THE_ODDS_API_KEY` only to server/deployment secrets, run the access check, and approve a small quota ceiling before any odds request.
+- Add `THE_ODDS_API_KEY` as a GitHub Actions secret or server/deployment secret, then run **Actions → Check The Odds API account access**. This check reads the free sports catalogue only and does not request bookmaker odds. Approve a small quota ceiling before any odds request.
 
 ### 4. Direct bookmaker agreements — later, only for coverage gaps
 
