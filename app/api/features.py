@@ -658,16 +658,43 @@ def append_operator_verified_prediction_outcome(
     owner_id: str | None = None,
     x_model_registry_token: str | None = Header(default=None),
 ):
-    """Append a verified result only through the protected operator workflow."""
+    """Append a verified result only after operator and source-governance checks."""
     _require_model_registry_operator(x_model_registry_token)
+
+    # A token alone is not evidence that a source is authoritative. Operators
+    # must explicitly configure the exact source names approved for adjudication.
+    allowed_sources = {
+        item.strip().casefold()
+        for item in os.getenv("FOOTBALL_INTEL_VERIFIED_RESULT_SOURCES", "").split(",")
+        if item.strip()
+    }
+    if not allowed_sources:
+        raise HTTPException(status_code=503, detail="verified_result_sources_not_configured")
+
+    source_name = payload.get("source_name")
+    if not isinstance(source_name, str) or source_name.strip().casefold() not in allowed_sources:
+        raise _bad_request(ValueError("source_name is not in the verified-result source allowlist"))
+
+    source_url = payload.get("source_url")
+    if not isinstance(source_url, str) or not source_url.strip():
+        raise _bad_request(ValueError("source_url is required for verified result adjudication"))
+    from urllib.parse import urlparse
+    parsed_source_url = urlparse(source_url.strip())
+    if parsed_source_url.scheme != "https" or not parsed_source_url.netloc:
+        raise _bad_request(ValueError("source_url must be an absolute HTTPS URL"))
+
+    verification_note = payload.get("verification_note")
+    if not isinstance(verification_note, str) or len(verification_note.strip()) < 20:
+        raise _bad_request(ValueError("verification_note must document the verification basis (at least 20 characters)"))
+
     owner = _owner_from_request(request, owner_id or payload.get("owner_id"))
     try:
         return prediction_ledger_for_owner(owner).record_outcome(
             forecast_id=forecast_id,
             outcome=payload["outcome"],
             observed_at=payload["observed_at"],
-            source_name=payload["source_name"],
-            source_url=payload.get("source_url"),
+            source_name=source_name.strip(),
+            source_url=source_url.strip(),
             supersedes_outcome_id=payload.get("supersedes_outcome_id"),
             correction_reason=payload.get("correction_reason"),
             verified=True,
