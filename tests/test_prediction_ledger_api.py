@@ -73,6 +73,7 @@ def test_user_cannot_self_mark_prediction_outcome_verified(monkeypatch, tmp_path
 def test_operator_can_append_verified_outcome_for_one_owner(monkeypatch, tmp_path):
     monkeypatch.setattr(features, "DB_PATH", str(tmp_path / "app.sqlite3"))
     monkeypatch.setenv("FOOTBALL_INTEL_MODEL_REGISTRY_TOKEN", "test-operator-secret")
+    monkeypatch.setenv("FOOTBALL_INTEL_VERIFIED_RESULT_SOURCES", "official-result-review")
     created = client.post("/api/v1/models/predictions", json={
         **forecast_payload(), "owner_id": "account-A", "forecast_id": "forecast-A"
     })
@@ -86,6 +87,8 @@ def test_operator_can_append_verified_outcome_for_one_owner(monkeypatch, tmp_pat
             "outcome": "home",
             "observed_at": "2026-12-01T20:00:00Z",
             "source_name": "official-result-review",
+            "source_url": "https://results.example.org/match/123",
+            "verification_note": "Checked the final score against the competition's official match report.",
         },
     )
     assert verified.status_code == 200
@@ -100,6 +103,7 @@ def test_operator_can_append_verified_outcome_for_one_owner(monkeypatch, tmp_pat
 def test_account_ledger_evaluation_scores_only_verified_outcomes(monkeypatch, tmp_path):
     monkeypatch.setattr(features, "DB_PATH", str(tmp_path / "app.sqlite3"))
     monkeypatch.setenv("FOOTBALL_INTEL_MODEL_REGISTRY_TOKEN", "test-operator-secret")
+    monkeypatch.setenv("FOOTBALL_INTEL_VERIFIED_RESULT_SOURCES", "official-result-review")
     for forecast_id, event_id, predicted_at in [
         ("forecast-A", "event-A", "2026-12-01T10:00:00Z"),
         ("forecast-B", "event-B", "2026-12-02T10:00:00Z"),
@@ -134,6 +138,8 @@ def test_account_ledger_evaluation_scores_only_verified_outcomes(monkeypatch, tm
             "outcome": "home",
             "observed_at": "2026-12-01T20:00:00Z",
             "source_name": "official-result-review",
+            "source_url": "https://results.example.org/match/123",
+            "verification_note": "Checked the final score against the competition's official match report.",
         },
     )
     assert verified.status_code == 200
@@ -248,3 +254,52 @@ def test_recorded_baseline_requires_canonical_event_and_start_time(monkeypatch, 
         },
     })
     assert response.status_code == 422
+
+
+
+def test_verified_outcome_fails_closed_without_source_allowlist(monkeypatch, tmp_path):
+    monkeypatch.setattr(features, "DB_PATH", str(tmp_path / "app.sqlite3"))
+    monkeypatch.setenv("FOOTBALL_INTEL_MODEL_REGISTRY_TOKEN", "test-operator-secret")
+    monkeypatch.delenv("FOOTBALL_INTEL_VERIFIED_RESULT_SOURCES", raising=False)
+    client.post("/api/v1/models/predictions", json={
+        **forecast_payload(), "owner_id": "account-A", "forecast_id": "forecast-A"
+    })
+    response = client.post(
+        "/api/v1/models/predictions/forecast-A/verified-outcomes",
+        params={"owner_id": "account-A"},
+        headers={"X-Model-Registry-Token": "test-operator-secret"},
+        json={
+            "outcome": "home", "observed_at": "2026-12-01T20:00:00Z",
+            "source_name": "official-result-review",
+            "source_url": "https://results.example.org/match/123",
+            "verification_note": "Checked official final score and match report.",
+        },
+    )
+    assert response.status_code == 503
+    assert response.json()["detail"] == "verified_result_sources_not_configured"
+
+
+def test_verified_outcome_rejects_unapproved_source_and_missing_provenance(monkeypatch, tmp_path):
+    monkeypatch.setattr(features, "DB_PATH", str(tmp_path / "app.sqlite3"))
+    monkeypatch.setenv("FOOTBALL_INTEL_MODEL_REGISTRY_TOKEN", "test-operator-secret")
+    monkeypatch.setenv("FOOTBALL_INTEL_VERIFIED_RESULT_SOURCES", "official-result-review")
+    client.post("/api/v1/models/predictions", json={
+        **forecast_payload(), "owner_id": "account-A", "forecast_id": "forecast-A"
+    })
+    headers = {"X-Model-Registry-Token": "test-operator-secret"}
+    base = {"outcome": "home", "observed_at": "2026-12-01T20:00:00Z"}
+    unapproved = client.post(
+        "/api/v1/models/predictions/forecast-A/verified-outcomes",
+        params={"owner_id": "account-A"}, headers=headers,
+        json={**base, "source_name": "random-blog",
+              "source_url": "https://example.org/result",
+              "verification_note": "Checked the final score against a report."},
+    )
+    assert unapproved.status_code == 422
+    missing_note = client.post(
+        "/api/v1/models/predictions/forecast-A/verified-outcomes",
+        params={"owner_id": "account-A"}, headers=headers,
+        json={**base, "source_name": "official-result-review",
+              "source_url": "http://results.example.org/match/123"},
+    )
+    assert missing_note.status_code == 422
