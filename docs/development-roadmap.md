@@ -117,7 +117,7 @@
 - No claims to predict independent random outcomes.
 - No guaranteed-win, guaranteed-profit or risk-free language.
 
-- [x] Add deterministic market-batch structural quality audit for missing/duplicate provider IDs, malformed event times, invalid odds and incomplete market structures; run it automatically during ingestion and persist per-event findings/status in scan history. Raw observations remain preserved for diagnosis; reviewed/failed batches are marked unsafe in scan history. Enforcing that status at every downstream read/decision endpoint remains follow-up work.
+- [x] Add deterministic market-batch structural quality audit for missing/duplicate provider IDs, malformed event times, invalid odds and incomplete market structures; run it automatically during ingestion and persist per-event findings/status in scan history. Raw observations remain preserved for diagnosis; reviewed/failed batches are marked unsafe in scan history. Persisted quality-pass gates protect fixture discovery, selection review, odds-history and stored destination-offer workflows; a complete endpoint-wide audit of any additional market consumers remains follow-up work.
 
 
 - [x] Persist immutable point-in-time feature snapshots and versioned model metadata behind an operator token.
