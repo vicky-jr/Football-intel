@@ -157,7 +157,10 @@ The script stores raw Books/Sports/Competition discovery inventory, event record
 bookmaker-specific market snapshots in local SQLite. The sport and competition filters
 are optional; use IDs returned by the discovery feed rather than guessing them.
 
-## API groups
+## API
+
+- `GET /api/v1/client/bootstrap`: versioned, public and secret-free bootstrap contract for web/mobile clients. Reports backend observations, market taxonomy, bookmaker directory summary and explicit implementation readiness. It does not expose credentials or claim live feed access.
+ groups
 
 - `/api/v1/coverage`, `/api/v1/scans`: ingestion coverage and scan history.
 - `/api/v1/capabilities`, `/api/v1/providers/{provider_id}/capabilities`: observed source capability and scope reports.
