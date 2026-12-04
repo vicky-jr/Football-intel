@@ -47,6 +47,7 @@ from app.services.event_matching import match_events
 from app.services.game_lab import analyse_game_rounds, verify_seed_commitment
 from app.services.historical_results import HistoricalResultsStore
 from app.services.odds_comparison import compare_bookmaker_odds
+from app.services.market_value import assess_market_value
 from app.services.responsible_gambling import RiskLimits, evaluate_risk
 from app.services.risk_ledger import RiskLedger
 from app.services.specialists import aggregate_specialist_assessments
@@ -268,6 +269,26 @@ def odds_comparison(payload: dict[str, Any]):
         return compare_bookmaker_odds(payload.get("quotes", []))
     except ValueError as exc:
         raise _bad_request(exc) from exc
+
+
+@router.post("/analysis/market-value")
+def market_value_analysis(payload: dict[str, Any]):
+    """Evaluate supplied calibrated probabilities against a verified bookmaker quote."""
+    try:
+        return assess_market_value(
+            model_probability=payload["model_probability"],
+            probability_lower=payload["probability_lower"],
+            probability_upper=payload["probability_upper"],
+            decimal_odds=payload["decimal_odds"],
+            model_calibrated=payload.get("model_calibrated") is True,
+            market_mapping_verified=payload.get("market_mapping_verified") is True,
+            settlement_verified=payload.get("settlement_verified") is True,
+            bookmaker_availability_verified=payload.get("bookmaker_availability_verified") is True,
+            quote_freshness=payload.get("quote_freshness", "unknown"),
+            minimum_expected_value=payload.get("minimum_expected_value", 0.0),
+        )
+    except (KeyError, TypeError, ValueError) as exc:
+        raise _bad_request(ValueError(str(exc))) from exc
 
 
 def _require_model_registry_operator(token: str | None) -> None:
