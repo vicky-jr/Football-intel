@@ -148,3 +148,31 @@ def test_stored_snapshot_quality_fails_closed_without_scan_or_audit():
     assert result["safe_for_downstream_processing"] is False
     assert result["status"] == "originating_scan_not_found"
     assert stored_snapshot_quality(Store(), {}, "event-1")["status"] == "missing_audit"
+
+
+
+def test_stored_snapshot_quality_prefers_exact_scan_lookup():
+    from app.services.market_data_quality import stored_snapshot_quality
+
+    class Store:
+        def scan_by_id(self, scan_id):
+            assert scan_id == "older-scan"
+            return {
+                "scan_id": scan_id,
+                "report": {
+                    "data_quality_audits": [{
+                        "source_event_id": "event-1",
+                        "status": "pass",
+                        "safe_for_downstream_processing": True,
+                        "finding_counts": {"error": 0, "warning": 0},
+                        "findings": [],
+                    }]
+                },
+            }
+
+        def scan_history(self, limit=500):
+            raise AssertionError("exact lookup should avoid bounded history")
+
+    result = stored_snapshot_quality(Store(), {"scan_id": "older-scan"}, "event-1")
+    assert result["status"] == "pass"
+    assert result["safe_for_downstream_processing"] is True

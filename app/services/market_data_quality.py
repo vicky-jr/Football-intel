@@ -158,8 +158,13 @@ def stored_snapshot_quality(store: Any, snapshot: dict[str, Any], source_event_i
     history_method = getattr(store, "scan_history", None)
     if not callable(history_method):
         return {"status": "audit_store_unavailable", "safe_for_downstream_processing": False}
-    scans = history_method(limit=500)
-    scan = next((item for item in scans if item.get("scan_id") == scan_id), None)
+    exact_lookup = getattr(store, "scan_by_id", None)
+    if callable(exact_lookup):
+        scan = exact_lookup(scan_id)
+    else:
+        # Compatibility for lightweight test stores and older store adapters.
+        scans = history_method(limit=500)
+        scan = next((item for item in scans if item.get("scan_id") == scan_id), None)
     if not scan:
         return {"status": "originating_scan_not_found", "safe_for_downstream_processing": False}
     report = scan.get("report") if isinstance(scan.get("report"), dict) else {}
