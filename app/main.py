@@ -398,12 +398,28 @@ def event_market_snapshots(
     limit: int = Query(default=100, ge=1, le=500),
 ):
     """Return the original market and selection payloads captured for an event."""
+    snapshots = market_store.snapshots_for_event(
+        provider_id, source_event_id, limit=limit
+    )
+    # This is a diagnostic/raw-evidence endpoint: preserve the original payload,
+    # but attach the persisted audit so callers cannot mistake it for approved data.
+    audited_snapshots = []
+    for snapshot in snapshots:
+        quality = stored_snapshot_quality(
+            market_store, snapshot, source_event_id
+        )
+        audited_snapshots.append({
+            **snapshot,
+            "quality_audit": quality,
+            "safe_for_downstream_processing": (
+                quality.get("safe_for_downstream_processing") is True
+            ),
+        })
     return {
         "provider": provider_id,
         "source_event_id": source_event_id,
-        "snapshots": market_store.snapshots_for_event(
-            provider_id, source_event_id, limit=limit
-        ),
+        "snapshots": audited_snapshots,
+        "data_use": "diagnostic_only_quality_gate_required_before_downstream_use",
     }
 
 
@@ -451,10 +467,24 @@ def event_market_taxonomy(
                 sport=market_store.event_sport(provider_id, source_event_id),
             ),
         })
+    quality = (
+        stored_snapshot_quality(market_store, latest, source_event_id)
+        if latest else {
+            "status": "no_snapshot",
+            "safe_for_downstream_processing": False,
+        }
+    )
     return {
         "provider": provider_id,
         "source_event_id": source_event_id,
         "captured_at": latest.get("captured_at") if latest else None,
+        "quality_audit": quality,
+        "safe_for_downstream_processing": (
+            quality.get("safe_for_downstream_processing") is True
+        ),
+        "classification_scope": (
+            "diagnostic_taxonomy_only_not_a_verified_provider_market_mapping"
+        ),
         "markets": results,
     }
 

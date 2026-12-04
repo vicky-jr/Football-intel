@@ -117,7 +117,7 @@
 - No claims to predict independent random outcomes.
 - No guaranteed-win, guaranteed-profit or risk-free language.
 
-- [x] Add deterministic market-batch structural quality audit for missing/duplicate provider IDs, malformed event times, invalid odds and incomplete market structures; run it automatically during ingestion and persist per-event findings/status in scan history. Raw observations remain preserved for diagnosis; reviewed/failed batches are marked unsafe in scan history. Persisted quality-pass gates protect fixture discovery, selection review, odds-history and stored destination-offer workflows; a complete endpoint-wide audit of any additional market consumers remains follow-up work.
+- [x] Add deterministic market-batch structural quality audit for missing/duplicate provider IDs, malformed event times, invalid odds and incomplete market structures; run it automatically during ingestion and persist per-event findings/status in scan history. Raw observations remain preserved for diagnosis; reviewed/failed batches are marked unsafe in scan history. Persisted quality-pass gates protect fixture discovery, selection review, odds-history and stored destination-offer workflows. Raw snapshot and taxonomy endpoints preserve diagnostic evidence while attaching persisted quality status and explicit downstream-safety flags; inventory, capability, coverage and scan-history endpoints remain observational aggregates.
 
 
 - [x] Persist immutable point-in-time feature snapshots and versioned model metadata behind an operator token.
@@ -126,7 +126,7 @@
 - [x] Enforce persisted market-quality passes before fixture discovery, selection review, odds-history and stored destination-offer workflows.
 - [x] Add account-isolated prediction ledger APIs with server-derived production ownership, per-account storage, outcome provenance and verified-only evaluation.
 - [ ] Implement model training, prospective validation, calibration monitoring and carefully controlled promotion. The current recorded Poisson baseline is experimental only and does not satisfy this gate.
-- [ ] Complete the endpoint-wide quality-gate coverage audit for any new market consumers.
+- [x] Complete the endpoint-wide market-snapshot consumer audit: recommendation, selection-review, movement/history and stored destination-offer paths require persisted quality passes; raw snapshot and taxonomy endpoints remain diagnostic-only and now return explicit persisted quality status and downstream-safety flags. Provider inventory, capability, coverage and scan-history routes are observational aggregates, not selection or recommendation inputs. Re-audit every new consumer before it can use stored market evidence.
 
 - [x] Add account-isolated prediction ledger endpoints; derive production ownership from the authenticated session and prevent clients from self-verifying results.
 - [x] Govern operator result adjudication with a configured source allowlist bound to exact approved HTTPS hostnames, HTTPS evidence URL and required verification note; persist the note in the append-only outcome record and integrity digest, with an additive SQLite migration.
