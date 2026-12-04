@@ -179,3 +179,55 @@ def test_model_registry_api_fails_closed_without_operator_token(monkeypatch, tmp
     )
     assert registered.status_code == 200
     assert registered.json()["lifecycle_status"] == "candidate"
+
+
+def test_feature_snapshot_tracks_per_feature_source_lineage_and_unlinked_features(tmp_path):
+    store = TemporalModelRegistry(tmp_path / "registry.sqlite3")
+    payload = snapshot_payload()
+    payload["feature_lineage"] = {"home_form_points": ["official-source:lineup-42"]}
+    record = store.create_feature_snapshot(payload)
+    assert record["feature_lineage"] == {
+        "home_form_points": ["official-source:lineup-42"]
+    }
+    assert record["unlinked_features"] == ["away_form_points"]
+    assert record["lineage_status"] == "incomplete"
+
+
+def test_feature_snapshot_reports_complete_lineage_when_every_feature_is_linked(tmp_path):
+    store = TemporalModelRegistry(tmp_path / "registry.sqlite3")
+    payload = snapshot_payload()
+    payload["feature_lineage"] = {
+        "home_form_points": ["official-source:lineup-42"],
+        "away_form_points": ["official-source:lineup-42"],
+    }
+    record = store.create_feature_snapshot(payload)
+    assert record["unlinked_features"] == []
+    assert record["lineage_status"] == "complete"
+
+
+def test_feature_snapshot_rejects_lineage_to_unknown_source_or_feature(tmp_path):
+    store = TemporalModelRegistry(tmp_path / "registry.sqlite3")
+    payload = snapshot_payload()
+    payload["feature_lineage"] = {"home_form_points": ["missing-source"]}
+    with pytest.raises(ValueError, match="unknown source IDs"):
+        store.create_feature_snapshot(payload)
+
+    payload = snapshot_payload()
+    payload["feature_lineage"] = {"unknown_feature": ["official-source:lineup-42"]}
+    with pytest.raises(ValueError, match="unknown features"):
+        store.create_feature_snapshot(payload)
+
+
+def test_feature_snapshot_rejects_empty_and_duplicate_lineage_references(tmp_path):
+    store = TemporalModelRegistry(tmp_path / "registry.sqlite3")
+    payload = snapshot_payload()
+    payload["feature_lineage"] = {"home_form_points": []}
+    with pytest.raises(ValueError, match="non-empty list"):
+        store.create_feature_snapshot(payload)
+
+    payload = snapshot_payload()
+    payload["feature_lineage"] = {
+        "home_form_points": ["official-source:lineup-42", "official-source:lineup-42"]
+    }
+    with pytest.raises(ValueError, match="duplicate source IDs"):
+        store.create_feature_snapshot(payload)
