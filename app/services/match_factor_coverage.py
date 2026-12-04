@@ -73,13 +73,15 @@ def assess_factor_coverage(
         raise ValueError("observations must be a list")
 
     sport_key = sport.strip().lower()
+    if not isinstance(additional_domains, (list, tuple)):
+        raise ValueError("additional_domains must be a list or tuple of non-empty strings")
+    if any(not isinstance(domain, str) or not domain.strip() for domain in additional_domains):
+        raise ValueError("additional_domains must contain non-empty strings")
     required = list(dict.fromkeys(
         BASE_FACTOR_DOMAINS
         + SPORT_FACTOR_DOMAINS.get(sport_key, ())
-        + tuple(additional_domains)
+        + tuple(domain.strip() for domain in additional_domains)
     ))
-    if any(not isinstance(domain, str) or not domain.strip() for domain in required):
-        raise ValueError("additional_domains must contain non-empty strings")
 
     grouped: dict[str, list[dict[str, Any]]] = defaultdict(list)
     seen_ids: set[str] = set()
@@ -123,31 +125,38 @@ def assess_factor_coverage(
             "reason": reason,
         })
 
+    def classify(records: list[dict[str, Any]]) -> str:
+        statuses = {record["status"] for record in records}
+        if not records:
+            return "not_investigated"
+        if "disputed" in statuses:
+            return "disputed"
+        if "provisional" in statuses:
+            return "provisional"
+        if "verified" in statuses:
+            return "evidence_found"
+        if statuses == {"not_applicable"}:
+            return "not_applicable"
+        return "investigated_unavailable"
+
     domains = []
     counts = defaultdict(int)
     for domain in required:
         records = grouped.pop(domain, [])
-        statuses = sorted({record["status"] for record in records})
-        if not records:
-            state = "not_investigated"
-        elif "disputed" in statuses:
-            state = "disputed"
-        elif "provisional" in statuses:
-            state = "provisional"
-        elif "verified" in statuses:
-            state = "evidence_found"
-        elif statuses == ["not_applicable"]:
-            state = "not_applicable"
-        else:
-            state = "investigated_unavailable"
+        state = classify(records)
         counts[state] += 1
         domains.append({"domain": domain, "coverage_status": state, "observations": records})
 
-    # Newly discovered domains are retained rather than silently discarded.
+    # Newly discovered domains are retained and assessed by the same evidence
+    # rules as catalogue domains; disputed or provisional discoveries block
+    # downstream readiness rather than being hidden behind a generic label.
     for domain, records in sorted(grouped.items()):
+        state = classify(records)
+        counts[state] += 1
         domains.append({
             "domain": domain,
-            "coverage_status": "discovered_additional_domain",
+            "coverage_status": state,
+            "discovered_during_research": True,
             "observations": records,
         })
 
@@ -161,7 +170,12 @@ def assess_factor_coverage(
         "as_of": cutoff.isoformat(),
         "event_start": kickoff.isoformat(),
         "required_domain_count": len(required),
-        "investigated_domain_count": len(required) - len(missing),
+        "discovered_additional_domain_count": sum(
+            row.get("discovered_during_research") is True for row in domains
+        ),
+        "investigated_domain_count": sum(
+            row["coverage_status"] != "not_investigated" for row in domains
+        ),
         "missing_domains": missing,
         "unresolved_domains": unresolved,
         "coverage_counts": dict(sorted(counts.items())),
