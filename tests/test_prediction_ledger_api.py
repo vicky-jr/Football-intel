@@ -326,7 +326,7 @@ def test_verified_result_rejects_source_url_host_mismatch(monkeypatch, tmp_path)
             "verification_note": "Checked the final score against the competition's official match report.",
         },
     )
-    assert response.status_code == 400
+    assert response.status_code == 422
     assert "host is not approved" in response.text
 
 
