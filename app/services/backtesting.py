@@ -162,3 +162,112 @@ def compare_model_forecasts(
         "paired_deltas": paired_deltas,
         "comparison_policy": "verified outcomes only; exact event/start/market/selection intersection; identical observations for every model; no significance or promotion claim",
     }
+
+
+def compare_forecasts_to_market_baseline(
+    forecasts: list[dict[str, Any]],
+    *,
+    class_order: list[str],
+    minimum_common_events: int = 30,
+    calibration_bins: int = 10,
+) -> dict[str, Any]:
+    """Compare a model with the contemporaneous de-vigged bookmaker baseline.
+
+    Only verified outcomes and complete, strictly pre-event decimal-odds books
+    are admitted. Each event is evaluated on the same observations for both
+    forecasts. This is a benchmark, not independent evidence from the model.
+    """
+    if not isinstance(forecasts, list):
+        raise ValueError("forecasts must be a list")
+    if minimum_common_events < 1:
+        raise ValueError("minimum_common_events must be at least 1")
+    if len(class_order) < 2 or len(set(class_order)) != len(class_order):
+        raise ValueError("class_order must contain at least two unique classes")
+
+    model_rows: list[dict[str, Any]] = []
+    market_rows: list[dict[str, Any]] = []
+    rejected = {
+        "unverified_outcome": 0,
+        "missing_or_incomplete_odds": 0,
+        "invalid_odds": 0,
+    }
+    seen: set[tuple[str, str, str, str]] = set()
+    for row in forecasts:
+        if row.get("outcome_verified") is not True:
+            rejected["unverified_outcome"] += 1
+            continue
+        event_id = row.get("canonical_event_id") or row.get("event_id")
+        event_start = row.get("event_start")
+        market_key = row.get("market_key")
+        selection_key = row.get("selection_key")
+        if not all(isinstance(x, str) and x.strip() for x in (event_id, event_start, market_key, selection_key)):
+            raise ValueError("every forecast requires event, start, market and selection identity")
+        start = _parse_time(event_start)
+        predicted = _parse_time(row["predicted_at"])
+        if predicted >= start:
+            raise ValueError("forecast timestamp must be strictly before event start (temporal leakage)")
+        key = (event_id.strip(), start.isoformat(), market_key.strip(), selection_key.strip())
+        if key in seen:
+            raise ValueError("duplicate forecast for the same event and market")
+        seen.add(key)
+
+        odds = row.get("offered_odds")
+        if not isinstance(odds, dict) or set(odds) != set(class_order):
+            rejected["missing_or_incomplete_odds"] += 1
+            continue
+        raw_odds = [odds[label] for label in class_order]
+        if any(isinstance(value, bool) or not isinstance(value, (int, float)) for value in raw_odds):
+            rejected["invalid_odds"] += 1
+            continue
+        decimal = [float(value) for value in raw_odds]
+        if any(not isfinite(value) or value <= 1 for value in decimal):
+            rejected["invalid_odds"] += 1
+            continue
+
+        # Normalise implied probabilities to remove the bookmaker overround.
+        implied = [1.0 / value for value in decimal]
+        total = sum(implied)
+        market_probabilities = [value / total for value in implied]
+        model_probabilities = row.get("probabilities")
+        model_row = {
+            "predicted_at": row["predicted_at"],
+            "event_start": row["event_start"],
+            "probabilities": model_probabilities,
+            "outcome": row.get("outcome"),
+        }
+        market_row = {
+            "predicted_at": row["predicted_at"],
+            "event_start": row["event_start"],
+            "probabilities": dict(zip(class_order, market_probabilities)),
+            "outcome": row.get("outcome"),
+        }
+        # Validate both sides before admitting the pair.
+        evaluate_forecasts([model_row], class_order=class_order, calibration_bins=calibration_bins)
+        evaluate_forecasts([market_row], class_order=class_order, calibration_bins=calibration_bins)
+        model_rows.append(model_row)
+        market_rows.append(market_row)
+
+    model_metrics = evaluate_forecasts(model_rows, class_order=class_order, calibration_bins=calibration_bins) if model_rows else {"status": "insufficient_data", "sample_size": 0}
+    market_metrics = evaluate_forecasts(market_rows, class_order=class_order, calibration_bins=calibration_bins) if market_rows else {"status": "insufficient_data", "sample_size": 0}
+    n = len(model_rows)
+    return {
+        "status": "compared" if n >= minimum_common_events else "insufficient_common_data",
+        "sample_size": n,
+        "minimum_common_events": minimum_common_events,
+        "model_metrics": model_metrics,
+        "market_baseline_metrics": market_metrics,
+        "metric_deltas_model_minus_market": ({
+            "multiclass_brier_score": model_metrics["multiclass_brier_score"] - market_metrics["multiclass_brier_score"],
+            "mean_log_loss": model_metrics["mean_log_loss"] - market_metrics["mean_log_loss"],
+            "expected_calibration_error": model_metrics["expected_calibration_error"] - market_metrics["expected_calibration_error"],
+            "interpretation": "negative values favour the model; descriptive paired comparison only",
+        } if n else None),
+        "rejected_counts": rejected,
+        "baseline_definition": "complete contemporaneous decimal odds converted to implied probabilities and normalised to remove overround",
+        "limitations": [
+            "Market odds are a benchmark, not independent evidence from the bookmaker market.",
+            "Normalising implied probabilities by total implied probability is a simple proportional de-vig method; alternative margin-allocation methods may differ.",
+            "The comparison does not establish statistical significance, profitability or future performance.",
+            "Odds capture time, bookmaker identity and execution availability should be retained by the caller and audited separately.",
+        ],
+    }
