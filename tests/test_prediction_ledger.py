@@ -190,7 +190,7 @@ def test_evaluation_view_includes_only_verified_non_disputed_outcomes(tmp_path):
         store.record_outcome(
             forecast_id="forecast-3", outcome=outcome,
             observed_at="2026-12-01T20:00:00Z", source_name=source,
-            verified=True,
+            verified=True, verification_note="Confirmed against independent official event result evidence.",
         )
     assert [item["forecast_id"] for item in store.list_evaluable_forecasts()] == ["forecast-1"]
 
