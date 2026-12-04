@@ -20,7 +20,7 @@ from app.services.alert_store import AlertStore
 from app.services.settlement_rules import SettlementRuleProfile, compare_settlement_profiles
 from app.services.settlement_store import PersistentSettlementRuleRegistry
 from app.services.analyst_workspace import AnalystWorkspaceStore
-from app.services.backtesting import chronological_split, compare_model_forecasts, evaluate_forecasts
+from app.services.backtesting import chronological_split, compare_model_forecasts, compare_forecasts_to_market_baseline, evaluate_forecasts
 from app.services.bet_slip import reconstruct_bet_slip
 from app.services.bet_slip_submission import create_submission_envelope, create_text_submission
 from app.services.bet_slip_submission_store import BetSlipSubmissionStore
@@ -193,7 +193,7 @@ def feature_catalogue():
             "cross-provider event candidate matching",
             "historical results with provenance and correction history",
             "decimal odds comparison, implied probabilities and overround",
-            "chronological backtesting and calibration metrics",
+            "chronological backtesting, calibration metrics and paired de-vigged bookmaker market-baseline evaluation",
             "persisted threshold alert rules, cooldowns and alert history",
             "optional Tesseract screenshot OCR and OCR-text bet-slip reconstruction",
             "mode-aware text/image submission intake with source fingerprints and conservative interpretation envelopes",
@@ -515,6 +515,25 @@ def model_comparison(
             class_order=payload["class_order"],
             minimum_common_events=int(payload.get("minimum_common_events", 5)),
             calibration_bins=int(payload.get("calibration_bins", 10)),
+        )
+    except (KeyError, TypeError, ValueError) as exc:
+        raise _bad_request(ValueError(str(exc))) from exc
+
+
+@router.post("/models/market-baseline")
+def market_baseline_comparison(
+    payload: dict[str, Any],
+    x_model_registry_token: str | None = Header(default=None),
+):
+    """Compare model probabilities with complete contemporaneous bookmaker prices."""
+    _require_model_registry_operator(x_model_registry_token)
+    try:
+        return compare_forecasts_to_market_baseline(
+            payload.get("forecasts", []),
+            class_order=payload["class_order"],
+            minimum_common_events=int(payload.get("minimum_common_events", 30)),
+            calibration_bins=int(payload.get("calibration_bins", 10)),
+            max_odds_age_seconds=int(payload.get("max_odds_age_seconds", 900)),
         )
     except (KeyError, TypeError, ValueError) as exc:
         raise _bad_request(ValueError(str(exc))) from exc
