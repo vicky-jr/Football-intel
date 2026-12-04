@@ -86,3 +86,34 @@ def test_verified_factor_requires_provenance():
             sport="football", as_of=AS_OF, event_start=KICKOFF,
             observations=[row],
         )
+
+
+def test_discovered_disputed_domain_is_unresolved_and_blocks_coverage():
+    result = assess_factor_coverage(
+        sport="football", as_of=AS_OF, event_start=KICKOFF,
+        observations=[record("late_referee_appointment_change", "disputed")],
+    )
+    row = next(x for x in result["domains"] if x["domain"] == "late_referee_appointment_change")
+    assert row["discovered_during_research"] is True
+    assert row["coverage_status"] == "disputed"
+    assert "late_referee_appointment_change" in result["unresolved_domains"]
+    assert result["coverage_status"] == "incomplete"
+
+
+def test_discovered_verified_domain_is_counted_as_evidence():
+    result = assess_factor_coverage(
+        sport="football", as_of=AS_OF, event_start=KICKOFF,
+        observations=[record("unexpected_transport_disruption")],
+    )
+    row = next(x for x in result["domains"] if x["domain"] == "unexpected_transport_disruption")
+    assert row["coverage_status"] == "evidence_found"
+    assert result["discovered_additional_domain_count"] == 1
+    assert result["coverage_counts"]["evidence_found"] == 1
+
+
+def test_additional_domains_reject_string_instead_of_splitting_characters():
+    with pytest.raises(ValueError, match="list or tuple"):
+        assess_factor_coverage(
+            sport="football", as_of=AS_OF, event_start=KICKOFF,
+            observations=[], additional_domains="referee_changes",
+        )
