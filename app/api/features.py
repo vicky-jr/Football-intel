@@ -388,10 +388,9 @@ def create_recorded_baseline_forecasts(payload: dict[str, Any], request: Request
         sport = payload.get("sport", "football")
         competition = payload.get("competition")
         event_start = payload["event_start"]
-        request_payload = AnalysisRequest.model_validate(payload["analysis"])
+        request_payload = AnalysisRequest(**payload["analysis"])
         result = analyze_fixture(request_payload)
         by_market = {item.market: item for item in result.markets}
-        home = by_market["1X2"].probability if False else None
         one_x_two = [item for item in result.markets if item.market == "1X2"]
         goals = by_market["Goals"]
         btts = by_market["Both teams to score"]
@@ -424,8 +423,8 @@ def create_recorded_baseline_forecasts(payload: dict[str, Any], request: Request
                 "kind": "user_supplied_team_statistics",
                 "home_team": result.home_team,
                 "away_team": result.away_team,
-                "home_stats": request_payload.home.model_dump(),
-                "away_stats": request_payload.away.model_dump(),
+                "home_stats": request_payload.home.dict(),
+                "away_stats": request_payload.away.dict(),
                 "home_advantage": request_payload.home_advantage,
                 "limitations": result.limitations,
             }],
@@ -459,7 +458,7 @@ def create_recorded_baseline_forecasts(payload: dict[str, Any], request: Request
             "status": "recorded_experimental_baseline",
             "forecast_count": len(forecasts),
             "forecasts": forecasts,
-            "analysis": result.model_dump(),
+            "analysis": result.dict(),
             "model_notice": (
                 "Experimental Poisson baseline using only supplied team averages. "
                 "It is not calibrated, independently validated, or a betting recommendation."
