@@ -215,6 +215,7 @@ def feature_catalogue():
             "evidence confidence and abstention gate",
             "unified event analysis report combining point-in-time factor coverage and evidence-gated market value review",
             "deterministic provider market-batch structural quality audit integrated into ingestion scan history",
+            "account-isolated append-only prediction ledger with verified-outcome-only evaluation reports",
             "analyst projects, notes and watchlists",
         ],
         "integration_gaps": [
@@ -226,7 +227,6 @@ def feature_catalogue():
             "deployed sport/market prediction models with prospective validation",
             "training, inference, calibration monitoring and controlled model promotion",
             "automated authorised official-results ingestion and adjudication for verified outcome recording",
-            "tenant-isolated prediction-ledger API and account-scoped model evidence access",
             "notification delivery and persisted alert preferences",
             "user authentication and tenant isolation",
             "native bookmaker-specific booking-code decoders/encoders and independent validation; third-party provider integration requires an API key and explicit per-request consent",
@@ -462,6 +462,8 @@ def evaluate_account_prediction_ledger(
                 "limit": limit,
                 "offset": offset,
                 "evaluation_policy": "verified, non-disputed outcomes only; page-scoped descriptive metrics",
+            "interpretation_note": "Small samples are descriptive only and do not establish predictive skill, calibration quality or profitability.",
+                "interpretation_note": "Small samples are descriptive only and do not establish predictive skill, calibration quality or profitability.",
             }
 
         class_order = list(evaluable[0]["probabilities"])
