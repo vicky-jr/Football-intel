@@ -170,6 +170,7 @@ def compare_forecasts_to_market_baseline(
     class_order: list[str],
     minimum_common_events: int = 30,
     calibration_bins: int = 10,
+    max_odds_age_seconds: int = 900,
 ) -> dict[str, Any]:
     """Compare a model with the contemporaneous de-vigged bookmaker baseline.
 
@@ -181,6 +182,8 @@ def compare_forecasts_to_market_baseline(
         raise ValueError("forecasts must be a list")
     if minimum_common_events < 1:
         raise ValueError("minimum_common_events must be at least 1")
+    if isinstance(max_odds_age_seconds, bool) or not isinstance(max_odds_age_seconds, int) or not 1 <= max_odds_age_seconds <= 86400:
+        raise ValueError("max_odds_age_seconds must be an integer between 1 and 86400")
     if len(class_order) < 2 or len(set(class_order)) != len(class_order):
         raise ValueError("class_order must contain at least two unique classes")
 
@@ -190,6 +193,8 @@ def compare_forecasts_to_market_baseline(
         "unverified_outcome": 0,
         "missing_or_incomplete_odds": 0,
         "invalid_odds": 0,
+        "missing_quote_provenance": 0,
+        "stale_or_future_quote": 0,
     }
     seen: set[tuple[str, str, str, str]] = set()
     for row in forecasts:
@@ -211,6 +216,16 @@ def compare_forecasts_to_market_baseline(
             raise ValueError("duplicate forecast for the same event and market")
         seen.add(key)
 
+        bookmaker_id = row.get("odds_bookmaker_id")
+        captured_at = row.get("odds_captured_at")
+        if not isinstance(bookmaker_id, str) or not bookmaker_id.strip() or not isinstance(captured_at, str) or not captured_at.strip():
+            rejected["missing_quote_provenance"] += 1
+            continue
+        captured = _parse_time(captured_at)
+        quote_age = (predicted - captured).total_seconds()
+        if quote_age < 0 or quote_age > max_odds_age_seconds or captured >= start:
+            rejected["stale_or_future_quote"] += 1
+            continue
         odds = row.get("offered_odds")
         if not isinstance(odds, dict) or set(odds) != set(class_order):
             rejected["missing_or_incomplete_odds"] += 1
@@ -254,6 +269,7 @@ def compare_forecasts_to_market_baseline(
         "status": "compared" if n >= minimum_common_events else "insufficient_common_data",
         "sample_size": n,
         "minimum_common_events": minimum_common_events,
+        "max_odds_age_seconds": max_odds_age_seconds,
         "model_metrics": model_metrics,
         "market_baseline_metrics": market_metrics,
         "metric_deltas_model_minus_market": ({
