@@ -73,6 +73,15 @@
 - Build the analyst workspace UI and notification preferences.
 - Validate legal, age, advertising and responsible-gambling requirements by jurisdiction.
 
+### 7. Web, Android and iOS applications
+- [x] Define the shared-backend, responsive-web and native-mobile target architecture in `docs/web-and-mobile-platform-architecture.md`.
+- Stabilise versioned API routes, OpenAPI contracts, authentication and client-safe response schemas.
+- Build the responsive Next.js/TypeScript web MVP for desktop and mobile browsers.
+- Build Android and iOS applications with React Native/Expo using the same API contracts.
+- Add secure session handling, opt-in push notifications and camera/photo-picker bet-slip intake.
+- Validate accessibility, localisation, time zones, low-bandwidth operation and privacy requirements.
+- Complete automated contract, integration, end-to-end and device testing before public releases.
+
 ## Release gates
 
 - No live integration claim without a verified successful scan and data-rights review.
