@@ -68,7 +68,8 @@
   the provider publishes all required inputs and algorithms.
 
 ### 6. Product security and delivery
-- Add authentication, RBAC, tenant isolation, secrets management and audit trails.
+- [x] Define authentication, RBAC, tenant-isolation invariants and security test/release gates in docs/authentication-and-tenant-isolation.md.
+- Implement authentication, RBAC, tenant isolation, secrets management and audit trails.
 - Move production data to PostgreSQL with migrations, backups and retention.
 - Add monitoring, incident response, API quotas and privacy controls.
 - Build the analyst workspace UI and notification preferences.
