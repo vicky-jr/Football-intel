@@ -533,6 +533,7 @@ def market_baseline_comparison(
             class_order=payload["class_order"],
             minimum_common_events=int(payload.get("minimum_common_events", 30)),
             calibration_bins=int(payload.get("calibration_bins", 10)),
+            max_odds_age_seconds=int(payload.get("max_odds_age_seconds", 900)),
         )
     except (KeyError, TypeError, ValueError) as exc:
         raise _bad_request(ValueError(str(exc))) from exc
