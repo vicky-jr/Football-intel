@@ -120,6 +120,7 @@ class PredictionLedger:
                     verified INTEGER NOT NULL DEFAULT 0,
                     supersedes_outcome_id TEXT REFERENCES prediction_outcomes(outcome_id),
                     correction_reason TEXT,
+                    verification_note TEXT,
                     payload_sha256 TEXT NOT NULL
                 );
 
@@ -142,6 +143,12 @@ class PredictionLedger:
                 BEFORE DELETE ON prediction_outcomes
                 BEGIN SELECT RAISE(ABORT, 'prediction outcomes are append-only'); END;
             """)
+            # Existing local databases predate verification-note persistence.
+            columns = {
+                row["name"] for row in db.execute("PRAGMA table_info(prediction_outcomes)")
+            }
+            if "verification_note" not in columns:
+                db.execute("ALTER TABLE prediction_outcomes ADD COLUMN verification_note TEXT")
 
     @contextmanager
     def _connection(self) -> Iterator[sqlite3.Connection]:
@@ -257,6 +264,7 @@ class PredictionLedger:
         source_url: str | None = None,
         supersedes_outcome_id: str | None = None,
         correction_reason: str | None = None,
+        verification_note: str | None = None,
     ) -> dict[str, Any]:
         record_id = _required_text(forecast_id, "forecast_id")
         outcome_value = _required_text(outcome, "outcome")
@@ -266,6 +274,12 @@ class PredictionLedger:
             raise ValueError("verified must be a boolean")
         if source_url is not None:
             source_url = _required_text(source_url, "source_url")
+        if verification_note is not None:
+            verification_note = _required_text(verification_note, "verification_note")
+        if verified and (verification_note is None or len(verification_note) < 20):
+            raise ValueError("verified outcomes require a verification_note of at least 20 characters")
+        if not verified and verification_note is not None:
+            raise ValueError("verification_note is reserved for operator-verified outcomes")
         if supersedes_outcome_id is not None:
             supersedes_outcome_id = _required_text(supersedes_outcome_id, "supersedes_outcome_id")
             correction_reason = _required_text(correction_reason, "correction_reason")
@@ -309,14 +323,18 @@ class PredictionLedger:
                 "verified": verified,
                 "supersedes_outcome_id": supersedes_outcome_id,
                 "correction_reason": correction_reason,
+                "verification_note": verification_note,
             }
             digest = hashlib.sha256(_canonical_json(payload).encode("utf-8")).hexdigest()
             db.execute(
-                """INSERT INTO prediction_outcomes VALUES
-                (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                """INSERT INTO prediction_outcomes
+                (outcome_id, forecast_id, outcome, observed_at, source_name, source_url,
+                 verified, supersedes_outcome_id, correction_reason, verification_note, payload_sha256)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (
                     outcome_id, record_id, outcome_value, observed.isoformat(), source_value,
-                    source_url, int(verified), supersedes_outcome_id, correction_reason, digest,
+                    source_url, int(verified), supersedes_outcome_id, correction_reason,
+                    verification_note, digest,
                 ),
             )
         return self.get_outcome(outcome_id)

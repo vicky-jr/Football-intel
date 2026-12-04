@@ -697,6 +697,7 @@ def append_operator_verified_prediction_outcome(
             source_url=source_url.strip(),
             supersedes_outcome_id=payload.get("supersedes_outcome_id"),
             correction_reason=payload.get("correction_reason"),
+            verification_note=verification_note.strip(),
             verified=True,
         )
     except (KeyError, TypeError, ValueError) as exc:

@@ -129,6 +129,7 @@
 - [ ] Complete the endpoint-wide quality-gate coverage audit for any new market consumers.
 
 - [x] Add account-isolated prediction ledger endpoints; derive production ownership from the authenticated session and prevent clients from self-verifying results.
+- [x] Govern operator result adjudication with a configured source allowlist, HTTPS evidence URL and required verification note; persist the note in the append-only outcome record and integrity digest, with an additive SQLite migration.
 - [x] Add an opt-in experimental Poisson baseline recorder for 1X2, total goals 2.5 and BTTS; persist model/version metadata and supplied-stat provenance, and reject forecasts made at or after event start. This baseline is not calibrated or independently validated.
 - [x] Include account prediction records in export and delete the account's isolated ledger on password-confirmed deletion.
 - [ ] Replace operator-manual result verification with an authorised official-results ingestion and adjudication workflow.
