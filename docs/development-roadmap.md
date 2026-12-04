@@ -3,6 +3,7 @@
 ## Completed foundations
 
 - [x] FastAPI application, experimental user-supplied-statistics analysis and CI.
+- [x] Versioned, secret-free public client bootstrap endpoint for web/mobile capability discovery.
 - [x] Provider-neutral contracts, registry, bounded ingestion and partial failure reports.
 - [x] SQLite scan history, event records, raw market snapshots and coverage summaries.
 - [x] Historical selection price movement.
