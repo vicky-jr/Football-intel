@@ -422,6 +422,83 @@ def list_account_evaluable_predictions(
         raise _bad_request(exc) from exc
 
 
+@router.get("/models/predictions/evaluation")
+def evaluate_account_prediction_ledger(
+    request: Request,
+    owner_id: str | None = None,
+    model_id: str | None = None,
+    limit: int = Query(default=1000, ge=1, le=1000),
+    offset: int = Query(default=0, ge=0),
+    calibration_bins: int = Query(default=10, ge=1, le=50),
+):
+    """Evaluate only independently verified outcomes from this account's ledger.
+
+    Results describe the requested page, not the entire ledger when pagination
+    is used. Provisional, disputed and unrecorded outcomes are reported but
+    never included in scoring.
+    """
+    owner = _owner_from_request(request, owner_id)
+    try:
+        ledger = prediction_ledger_for_owner(owner)
+        records = ledger.list_forecasts(model_id=model_id, limit=limit, offset=offset)
+        evaluable = [
+            item for item in records
+            if item.get("outcome_status") == "verified"
+            and isinstance(item.get("effective_outcome"), dict)
+        ]
+        excluded = {
+            "provisional": sum(item.get("outcome_status") == "provisional" for item in records),
+            "disputed": sum(item.get("outcome_status") == "disputed" for item in records),
+            "unrecorded": sum(item.get("outcome_status") == "unrecorded" for item in records),
+        }
+        if not evaluable:
+            return {
+                "status": "insufficient_data",
+                "sample_size": 0,
+                "class_order": [],
+                "metrics": None,
+                "excluded_outcomes": excluded,
+                "records_in_page": len(records),
+                "limit": limit,
+                "offset": offset,
+                "evaluation_policy": "verified, non-disputed outcomes only; page-scoped descriptive metrics",
+            }
+
+        class_order = list(evaluable[0]["probabilities"])
+        expected_classes = set(class_order)
+        if len(class_order) < 2 or any(
+            not isinstance(item.get("probabilities"), dict)
+            or set(item["probabilities"]) != expected_classes
+            for item in evaluable
+        ):
+            raise ValueError("evaluated forecasts must use the same probability outcome classes")
+        rows = [
+            {
+                "predicted_at": item["predicted_at"],
+                "event_start": item["event_start"],
+                "probabilities": item["probabilities"],
+                "outcome": item["effective_outcome"]["outcome"],
+            }
+            for item in evaluable
+        ]
+        metrics = evaluate_forecasts(
+            rows, class_order=class_order, calibration_bins=calibration_bins
+        )
+        return {
+            "status": metrics["status"],
+            "sample_size": metrics["sample_size"],
+            "class_order": class_order,
+            "metrics": metrics,
+            "excluded_outcomes": excluded,
+            "records_in_page": len(records),
+            "limit": limit,
+            "offset": offset,
+            "evaluation_policy": "verified, non-disputed outcomes only; page-scoped descriptive metrics",
+        }
+    except ValueError as exc:
+        raise _bad_request(exc) from exc
+
+
 @router.get("/models/predictions/{forecast_id}")
 def get_account_prediction(forecast_id: str, request: Request, owner_id: str | None = None):
     owner = _owner_from_request(request, owner_id)
