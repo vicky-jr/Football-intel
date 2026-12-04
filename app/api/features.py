@@ -371,6 +371,103 @@ def list_registered_model_versions(
 
 
 
+@router.post("/analysis/recorded-baseline")
+def create_recorded_baseline_forecasts(payload: dict[str, Any], request: Request):
+    """Run the experimental Poisson baseline and append its outputs to this account's ledger.
+
+    Recording is opt-in and requires an explicit canonical event identity and
+    event start. The baseline is not calibrated and is never presented as a
+    validated betting model.
+    """
+    from app.models import AnalysisRequest
+    from app.services.analysis import analyze_fixture
+
+    owner = _owner_from_request(request, payload.get("owner_id"))
+    try:
+        canonical_event_id = payload["canonical_event_id"]
+        sport = payload.get("sport", "football")
+        competition = payload.get("competition")
+        event_start = payload["event_start"]
+        request_payload = AnalysisRequest(**payload["analysis"])
+        result = analyze_fixture(request_payload)
+        by_market = {item.market: item for item in result.markets}
+        one_x_two = [item for item in result.markets if item.market == "1X2"]
+        goals = by_market["Goals"]
+        btts = by_market["Both teams to score"]
+        # The 0-8 score grid is truncated. Renormalise the 1X2 outcomes before
+        # persistence so the ledger receives a valid probability distribution.
+        raw_1x2 = {
+            "home": one_x_two[0].probability,
+            "draw": one_x_two[1].probability,
+            "away": one_x_two[2].probability,
+        }
+        total = sum(raw_1x2.values())
+        if total <= 0:
+            raise ValueError("baseline produced an invalid 1X2 probability distribution")
+        probabilities = {
+            key: value / total for key, value in raw_1x2.items()
+        }
+        odds = payload.get("offered_odds") or {}
+        if not isinstance(odds, dict):
+            raise ValueError("offered_odds must be an object keyed by market")
+        now = datetime.now(timezone.utc).isoformat()
+        common = {
+            "canonical_event_id": canonical_event_id,
+            "sport": sport,
+            "competition": competition,
+            "predicted_at": now,
+            "event_start": event_start,
+            "model_id": "poisson-baseline-experimental",
+            "model_version": "0.2.0",
+            "evidence": [{
+                "kind": "user_supplied_team_statistics",
+                "home_team": result.home_team,
+                "away_team": result.away_team,
+                "home_stats": request_payload.home.dict(),
+                "away_stats": request_payload.away.dict(),
+                "home_advantage": request_payload.home_advantage,
+                "limitations": result.limitations,
+            }],
+            "source_refs": [],
+        }
+        forecasts = []
+        market_records = [
+            {
+                "market_key": "three_way_result",
+                "selection_key": "full_time_result",
+                "probabilities": probabilities,
+                "offered_odds": odds.get("three_way_result"),
+            },
+            {
+                "market_key": "total_goals_2_5",
+                "selection_key": "over_2_5",
+                "probabilities": {"over": goals.probability, "under": 1.0 - goals.probability},
+                "offered_odds": odds.get("total_goals_2_5"),
+            },
+            {
+                "market_key": "both_teams_to_score",
+                "selection_key": "yes",
+                "probabilities": {"yes": btts.probability, "no": 1.0 - btts.probability},
+                "offered_odds": odds.get("both_teams_to_score"),
+            },
+        ]
+        ledger = prediction_ledger_for_owner(owner)
+        for item in market_records:
+            forecasts.append(ledger.record_forecast(**common, **item))
+        return {
+            "status": "recorded_experimental_baseline",
+            "forecast_count": len(forecasts),
+            "forecasts": forecasts,
+            "analysis": result.dict(),
+            "model_notice": (
+                "Experimental Poisson baseline using only supplied team averages. "
+                "It is not calibrated, independently validated, or a betting recommendation."
+            ),
+        }
+    except (KeyError, TypeError, ValueError) as exc:
+        raise _bad_request(ValueError(str(exc))) from exc
+
+
 @router.post("/models/predictions")
 def create_account_prediction(payload: dict[str, Any], request: Request):
     """Persist a forecast inside the authenticated account's isolated ledger."""

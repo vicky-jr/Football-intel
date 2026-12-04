@@ -173,3 +173,78 @@ def test_account_ledger_evaluation_reports_insufficient_data_until_verified(monk
     assert result.json()["status"] == "insufficient_data"
     assert result.json()["metrics"] is None
     assert result.json()["excluded_outcomes"]["unrecorded"] == 1
+
+
+
+def test_recorded_baseline_creates_three_account_scoped_experimental_forecasts(monkeypatch, tmp_path):
+    monkeypatch.setattr(features, "DB_PATH", str(tmp_path / "app.sqlite3"))
+    payload = {
+        "owner_id": "account-A",
+        "canonical_event_id": "premier-league:event-123",
+        "sport": "football",
+        "competition": "Premier League",
+        "event_start": "2026-12-10T18:00:00Z",
+        "analysis": {
+            "home": {
+                "name": "Home FC",
+                "avg_goals_scored": 1.8,
+                "avg_goals_conceded": 0.8,
+                "form_points_per_game": 2.1,
+            },
+            "away": {
+                "name": "Away FC",
+                "avg_goals_scored": 1.1,
+                "avg_goals_conceded": 1.4,
+                "form_points_per_game": 1.2,
+            },
+            "home_advantage": 1.12,
+        },
+    }
+
+    response = client.post("/api/v1/analysis/recorded-baseline", json=payload)
+    assert response.status_code == 200
+    body = response.json()
+    assert body["status"] == "recorded_experimental_baseline"
+    assert body["forecast_count"] == 3
+    assert "not calibrated" in body["model_notice"]
+
+    forecasts = client.get(
+        "/api/v1/models/predictions", params={"owner_id": "account-A"}
+    ).json()["forecasts"]
+    assert len(forecasts) == 3
+    assert {item["market_key"] for item in forecasts} == {
+        "three_way_result", "total_goals_2_5", "both_teams_to_score"
+    }
+    for forecast in forecasts:
+        assert forecast["canonical_event_id"] == "premier-league:event-123"
+        assert forecast["model_id"] == "poisson-baseline-experimental"
+        assert abs(sum(forecast["probabilities"].values()) - 1.0) < 1e-6
+        assert forecast["outcome_status"] == "unrecorded"
+        assert forecast["evidence"][0]["kind"] == "user_supplied_team_statistics"
+
+    other_account = client.get(
+        "/api/v1/models/predictions", params={"owner_id": "account-B"}
+    ).json()["forecasts"]
+    assert other_account == []
+
+
+def test_recorded_baseline_requires_canonical_event_and_start_time(monkeypatch, tmp_path):
+    monkeypatch.setattr(features, "DB_PATH", str(tmp_path / "app.sqlite3"))
+    response = client.post("/api/v1/analysis/recorded-baseline", json={
+        "owner_id": "account-A",
+        "analysis": {
+            "home": {
+                "name": "Home FC",
+                "avg_goals_scored": 1.8,
+                "avg_goals_conceded": 0.8,
+                "form_points_per_game": 2.1,
+            },
+            "away": {
+                "name": "Away FC",
+                "avg_goals_scored": 1.1,
+                "avg_goals_conceded": 1.4,
+                "form_points_per_game": 1.2,
+            },
+        },
+    })
+    assert response.status_code == 422
