@@ -48,6 +48,58 @@ def health():
     return {"status": "ok", "storage": "sqlite"}
 
 
+@app.get("/api/v1/client/bootstrap")
+def client_bootstrap():
+    """Return a public, secret-free bootstrap contract for web and mobile clients.
+
+    This endpoint reports observed backend capabilities and explicit readiness
+    limitations. It never exposes credentials, user records or raw provider payloads.
+    """
+    from datetime import datetime, timezone
+
+    provider_configured = bool(os.getenv("SPORTRADAR_ODDS_API_KEY"))
+    return {
+        "contract_version": "1.0",
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "product": {
+            "display_name": "Sports Intelligence Platform",
+            "scope": ["multi_sport", "multi_bookmaker", "sports_markets", "bookmaker_hosted_games"],
+        },
+        "client_readiness": {
+            "api_foundation": "available",
+            "authentication": "not_implemented",
+            "web_application": "not_implemented",
+            "android_application": "not_implemented",
+            "ios_application": "not_implemented",
+        },
+        "integrations": {
+            "sportradar_prematch": {
+                "credentials_configured": provider_configured,
+                "live_access_verified": False,
+                "note": "Credential presence is not proof of successful access or licensed coverage.",
+            }
+        },
+        "backend": {
+            "version": app.version,
+            "storage": "sqlite",
+            "coverage": market_store.coverage_report(),
+            "provider_capabilities": market_store.provider_capability_report(),
+            "provider_health": market_store.provider_health_report(),
+            "bookmaker_directory": bookmaker_directory.summary(),
+            "market_taxonomy": {
+                "version": "1.0",
+                "definitions": market_taxonomy.definitions(),
+                "provider_mappings_loaded": 0,
+            },
+        },
+        "security_notice": (
+            "This is a public capability endpoint. Account-specific data and "
+            "authenticated workflows must not be exposed until authentication "
+            "and tenant isolation are implemented."
+        ),
+    }
+
+
 @app.get("/api/v1/settlement-rules")
 def settlement_rule_profiles():
     """List bookmaker settlement profiles that have been explicitly registered."""
