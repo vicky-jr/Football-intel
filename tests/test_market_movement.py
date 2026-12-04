@@ -84,3 +84,72 @@ def test_odds_movement_handles_empty_history():
     result = summarize_odds_movement([])
     assert result["status"] == "no_observations"
     assert result["observation_count"] == 0
+
+
+def test_raw_snapshot_and_taxonomy_endpoints_expose_quality_status(monkeypatch):
+    from app import main as main_module
+    from fastapi.testclient import TestClient
+
+    snapshots = [{
+        "provider": "feed-a",
+        "source_event_id": "event-1",
+        "captured_at": "2026-12-04T10:00:00+00:00",
+        "markets": [],
+    }]
+
+    class FakeStore:
+        def snapshots_for_event(self, provider, event_id, limit=100):
+            assert provider == "feed-a"
+            assert event_id == "event-1"
+            return snapshots[:limit]
+
+    def failed_quality(store, snapshot, source_event_id):
+        return {
+            "status": "fail",
+            "safe_for_downstream_processing": False,
+            "findings": [{"code": "test_failure"}],
+        }
+
+    monkeypatch.setattr(main_module, "market_store", FakeStore())
+    monkeypatch.setattr(main_module, "stored_snapshot_quality", failed_quality)
+    client = TestClient(main_module.app)
+
+    raw = client.get("/api/v1/providers/feed-a/events/event-1/snapshots")
+    assert raw.status_code == 200
+    raw_snapshot = raw.json()["snapshots"][0]
+    assert raw_snapshot["markets"] == []  # raw diagnostic evidence is preserved
+    assert raw_snapshot["quality_audit"]["status"] == "fail"
+    assert raw_snapshot["safe_for_downstream_processing"] is False
+    assert raw.json()["data_use"] == "diagnostic_only_quality_gate_required_before_downstream_use"
+
+    taxonomy = client.get("/api/v1/providers/feed-a/events/event-1/taxonomy")
+    assert taxonomy.status_code == 200
+    assert taxonomy.json()["quality_audit"]["status"] == "fail"
+    assert taxonomy.json()["safe_for_downstream_processing"] is False
+    assert taxonomy.json()["classification_scope"] == "diagnostic_taxonomy_only_not_a_verified_provider_market_mapping"
+
+
+def test_raw_snapshot_endpoint_marks_missing_quality_evidence_unsafe(monkeypatch):
+    from app import main as main_module
+    from fastapi.testclient import TestClient
+
+    class FakeStore:
+        def snapshots_for_event(self, provider, event_id, limit=100):
+            return [{
+                "provider": provider,
+                "source_event_id": event_id,
+                "captured_at": "2026-12-04T10:00:00+00:00",
+                "markets": [],
+            }]
+
+    monkeypatch.setattr(main_module, "market_store", FakeStore())
+    monkeypatch.setattr(
+        main_module,
+        "stored_snapshot_quality",
+        lambda *args: {"status": "missing_audit"},
+    )
+    response = TestClient(main_module.app).get(
+        "/api/v1/providers/feed-a/events/event-1/snapshots"
+    )
+    assert response.status_code == 200
+    assert response.json()["snapshots"][0]["safe_for_downstream_processing"] is False
