@@ -124,10 +124,11 @@
 - [x] Record forecasts and outcomes in an append-only provenance ledger; only verified, non-disputed outcomes enter evaluation.
 - [x] Compare models on identical verified event/market samples using existing Brier, log-loss and calibration metrics.
 - [x] Enforce persisted market-quality passes before fixture discovery, selection review, odds-history and stored destination-offer workflows.
-- [ ] Add account-scoped ledger APIs after tenant ownership and authorization design.
-- [ ] Implement model training, prospective validation, calibration monitoring and carefully controlled promotion.
+- [x] Add account-isolated prediction ledger APIs with server-derived production ownership, per-account storage, outcome provenance and verified-only evaluation.
+- [ ] Implement model training, prospective validation, calibration monitoring and carefully controlled promotion. The current recorded Poisson baseline is experimental only and does not satisfy this gate.
 - [ ] Complete the endpoint-wide quality-gate coverage audit for any new market consumers.
 
 - [x] Add account-isolated prediction ledger endpoints; derive production ownership from the authenticated session and prevent clients from self-verifying results.
+- [x] Add an opt-in experimental Poisson baseline recorder for 1X2, total goals 2.5 and BTTS; persist model/version metadata and supplied-stat provenance, and reject forecasts made at or after event start. This baseline is not calibrated or independently validated.
 - [x] Include account prediction records in export and delete the account's isolated ledger on password-confirmed deletion.
 - [ ] Replace operator-manual result verification with an authorised official-results ingestion and adjudication workflow.
