@@ -194,7 +194,8 @@ class TemporalModelRegistry:
                 raise ValueError(f"feature_lineage[{name!r}] references unknown source IDs: " + ", ".join(unknown_sources))
             normalised_lineage[name] = sorted(refs)
 
-        unlinked_features = sorted(set(features) - set(normalised_lineage))
+        if any(not isinstance(name, str) or not name.strip() for name in features):
+            raise ValueError("feature names must be non-empty strings")
         features_json = _json(features, "features")
         sources_json = _json(normalised_sources, "source_observations")
         lineage_json = _json(normalised_lineage, "feature_lineage")
@@ -219,7 +220,22 @@ class TemporalModelRegistry:
                 (snapshot_id,),
             ).fetchone()
             if existing:
-                if existing["content_sha256"] != digest:
+                existing_digest = existing["content_sha256"]
+                # Preserve idempotent retries for snapshots written before the
+                # lineage column existed: their original digest omitted that key.
+                legacy_canonical = _json({
+                    "snapshot_id": snapshot_id,
+                    "entity_type": entity_type,
+                    "entity_id": entity_id,
+                    "feature_set": feature_set,
+                    "schema_version": schema_version,
+                    "as_of": as_of,
+                    "event_start": event_start,
+                    "features": json.loads(features_json),
+                    "source_observations": normalised_sources,
+                }, "legacy snapshot")
+                legacy_digest = self._digest(legacy_canonical)
+                if existing_digest not in {digest, legacy_digest}:
                     raise ValueError("snapshot_id already exists with different immutable content")
                 return self.get_feature_snapshot(snapshot_id)
             db.execute("""
