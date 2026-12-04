@@ -6,6 +6,7 @@ must add authentication, authorisation, rate limits and user-data protections.
 from __future__ import annotations
 
 import hashlib
+import json
 import math
 import os
 import secrets
@@ -680,8 +681,25 @@ def append_operator_verified_prediction_outcome(
         raise _bad_request(ValueError("source_url is required for verified result adjudication"))
     from urllib.parse import urlparse
     parsed_source_url = urlparse(source_url.strip())
-    if parsed_source_url.scheme != "https" or not parsed_source_url.netloc:
-        raise _bad_request(ValueError("source_url must be an absolute HTTPS URL"))
+    if parsed_source_url.scheme != "https" or not parsed_source_url.hostname or parsed_source_url.username or parsed_source_url.password:
+        raise _bad_request(ValueError("source_url must be an absolute HTTPS URL without embedded credentials"))
+
+    # Bind each approved source identity to exact HTTPS hostnames. A source-name
+    # allowlist alone could otherwise be paired with an unrelated or attacker URL.
+    try:
+        configured_hosts = json.loads(os.getenv("FOOTBALL_INTEL_VERIFIED_RESULT_SOURCE_HOSTS", "{}"))
+    except json.JSONDecodeError as exc:
+        raise HTTPException(status_code=503, detail="verified_result_source_hosts_invalid") from exc
+    if not isinstance(configured_hosts, dict) or not configured_hosts:
+        raise HTTPException(status_code=503, detail="verified_result_source_hosts_not_configured")
+    approved_hosts = configured_hosts.get(source_name.strip(), configured_hosts.get(source_name.strip().casefold()))
+    if not isinstance(approved_hosts, list) or not approved_hosts or any(
+        not isinstance(host, str) or not host.strip() or "/" in host or ":" in host
+        for host in approved_hosts
+    ):
+        raise HTTPException(status_code=503, detail="verified_result_source_hosts_not_configured")
+    if parsed_source_url.hostname.casefold() not in {host.strip().casefold() for host in approved_hosts}:
+        raise _bad_request(ValueError("source_url host is not approved for this verified-result source"))
 
     verification_note = payload.get("verification_note")
     if not isinstance(verification_note, str) or len(verification_note.strip()) < 20:
