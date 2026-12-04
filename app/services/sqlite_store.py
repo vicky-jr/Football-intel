@@ -333,9 +333,10 @@ class SQLiteMarketStore:
         with self._connection() as connection:
             rows = connection.execute(
                 """
-                SELECT s.provider, s.source_event_id, s.captured_at, s.markets_json,
-                       e.sport, e.competition
+                SELECT s.scan_id, s.provider, s.source_event_id, s.captured_at,
+                       s.markets_json, sr.report_json, e.sport, e.competition
                 FROM market_snapshots AS s
+                LEFT JOIN scan_runs AS sr ON sr.scan_id = s.scan_id
                 LEFT JOIN provider_events AS e
                   ON e.provider = s.provider
                  AND e.source_event_id = s.source_event_id
@@ -344,9 +345,28 @@ class SQLiteMarketStore:
             ).fetchall()
 
         coverage: dict[tuple[str, str, str, str, str, str, str], dict[str, Any]] = {}
+        quality_excluded_snapshot_count = 0
         for row in rows:
+            try:
+                report = json.loads(row["report_json"] or "{}")
+            except (TypeError, ValueError):
+                report = {}
+            audits = report.get("data_quality_audits") if isinstance(report, dict) else None
+            audit = next((
+                item for item in audits
+                if isinstance(item, dict)
+                and item.get("source_event_id") == row["source_event_id"]
+            ), None) if isinstance(audits, list) else None
+            if not (
+                isinstance(audit, dict)
+                and audit.get("status") == "pass"
+                and audit.get("safe_for_downstream_processing") is True
+            ):
+                quality_excluded_snapshot_count += 1
+                continue
             markets = json.loads(row["markets_json"])
             if not isinstance(markets, list):
+                quality_excluded_snapshot_count += 1
                 continue
             for market in markets:
                 if not isinstance(market, dict):
@@ -407,6 +427,8 @@ class SQLiteMarketStore:
                 "of support or current unavailability."
             ),
             "observation_group_count": len(rows_out),
+            "quality_excluded_snapshot_count": quality_excluded_snapshot_count,
+            "quality_gate": "only_snapshots_with_traceable_structural_quality_pass_are_included",
             "observations": rows_out,
         }
 
