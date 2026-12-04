@@ -158,9 +158,13 @@ class TemporalModelRegistry:
         feature_lineage = payload.get("feature_lineage", {})
         if not isinstance(feature_lineage, dict):
             raise ValueError("feature_lineage must be an object mapping feature names to source IDs")
+        if any(not isinstance(name, str) or not name.strip() for name in features):
+            raise ValueError("feature names must be non-empty strings")
+        if any(not isinstance(name, str) or not name.strip() for name in feature_lineage):
+            raise ValueError("feature_lineage keys must be non-empty strings")
         unknown_features = sorted(set(feature_lineage) - set(features))
         if unknown_features:
-            raise ValueError("feature_lineage references unknown features: " + ", ".join(map(str, unknown_features)))
+            raise ValueError("feature_lineage references unknown features: " + ", ".join(unknown_features))
         sources = payload.get("source_observations", [])
         if not isinstance(sources, list):
             raise ValueError("source_observations must be a list")
@@ -173,6 +177,8 @@ class TemporalModelRegistry:
             retrieved_at = _timestamp(source.get("retrieved_at"), f"source_observations[{index}].retrieved_at")
             if observed_at > as_of or retrieved_at > as_of:
                 raise ValueError("source observation timestamps cannot be after snapshot as_of")
+            if any(item["source_id"] == source_id for item in normalised_sources):
+                raise ValueError(f"duplicate source_id in source_observations: {source_id}")
             normalised_sources.append({
                 "source_id": source_id,
                 "observed_at": observed_at,
@@ -194,8 +200,6 @@ class TemporalModelRegistry:
                 raise ValueError(f"feature_lineage[{name!r}] references unknown source IDs: " + ", ".join(unknown_sources))
             normalised_lineage[name] = sorted(refs)
 
-        if any(not isinstance(name, str) or not name.strip() for name in features):
-            raise ValueError("feature names must be non-empty strings")
         features_json = _json(features, "features")
         sources_json = _json(normalised_sources, "source_observations")
         lineage_json = _json(normalised_lineage, "feature_lineage")

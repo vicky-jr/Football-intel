@@ -231,3 +231,19 @@ def test_feature_snapshot_rejects_empty_and_duplicate_lineage_references(tmp_pat
     }
     with pytest.raises(ValueError, match="duplicate source IDs"):
         store.create_feature_snapshot(payload)
+
+
+def test_feature_snapshot_rejects_non_string_feature_lineage_keys(tmp_path):
+    store = TemporalModelRegistry(tmp_path / "registry.sqlite3")
+    payload = snapshot_payload()
+    payload["feature_lineage"] = {1: ["official-source:lineup-42"]}
+    with pytest.raises(ValueError, match="keys must be non-empty strings"):
+        store.create_feature_snapshot(payload)
+
+
+def test_feature_snapshot_rejects_duplicate_source_observation_ids(tmp_path):
+    store = TemporalModelRegistry(tmp_path / "registry.sqlite3")
+    payload = snapshot_payload()
+    payload["source_observations"].append(dict(payload["source_observations"][0]))
+    with pytest.raises(ValueError, match="duplicate source_id"):
+        store.create_feature_snapshot(payload)
