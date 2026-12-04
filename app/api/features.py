@@ -560,7 +560,6 @@ def evaluate_account_prediction_ledger(
                 "offset": offset,
                 "evaluation_policy": "verified, non-disputed outcomes only; page-scoped descriptive metrics",
             "interpretation_note": "Small samples are descriptive only and do not establish predictive skill, calibration quality or profitability.",
-                "interpretation_note": "Small samples are descriptive only and do not establish predictive skill, calibration quality or profitability.",
             }
 
         class_order = list(evaluable[0]["probabilities"])
