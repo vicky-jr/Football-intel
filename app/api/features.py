@@ -52,6 +52,7 @@ from app.services.responsible_gambling import RiskLimits, evaluate_risk
 from app.services.risk_ledger import RiskLedger
 from app.services.specialists import aggregate_specialist_assessments
 from app.services.temporal_model_registry import TemporalModelRegistry
+from app.services.feature_snapshot_eligibility import assess_feature_snapshot_eligibility
 from app.services.prediction_ledger import PredictionLedger
 from app.security import AUTH_REQUIRED
 
@@ -339,6 +340,28 @@ def get_point_in_time_feature_snapshot(
         return temporal_model_registry.get_feature_snapshot(snapshot_id)
     except KeyError as exc:
         raise HTTPException(status_code=404, detail="feature snapshot not found") from exc
+
+
+@router.post("/models/feature-snapshots/{snapshot_id}/eligibility")
+def assess_stored_feature_snapshot_eligibility(
+    snapshot_id: str,
+    payload: dict[str, Any],
+    x_model_registry_token: str | None = Header(default=None),
+):
+    """Run a fail-closed training-input screen on an immutable stored snapshot."""
+    _require_model_registry_operator(x_model_registry_token)
+    try:
+        snapshot = temporal_model_registry.get_feature_snapshot(snapshot_id)
+        return assess_feature_snapshot_eligibility(
+            snapshot,
+            required_schema_version=payload["required_schema_version"],
+            training_started_at=payload["training_started_at"],
+            max_source_age_seconds=int(payload.get("max_source_age_seconds", 86400)),
+        )
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="feature snapshot not found") from exc
+    except (TypeError, ValueError) as exc:
+        raise _bad_request(ValueError(str(exc))) from exc
 
 
 @router.post("/models/registry")
