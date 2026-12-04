@@ -476,6 +476,32 @@ class SQLiteMarketStore:
             for row in rows
         ]
 
+    def scan_by_id(self, scan_id: str) -> dict[str, Any] | None:
+        """Return one scan by its immutable ID, without a recent-history limit."""
+        if not isinstance(scan_id, str) or not scan_id.strip():
+            return None
+        with self._connection() as connection:
+            row = connection.execute(
+                """
+                SELECT scan_id, provider, scan_date, package, started_at,
+                       completed_at, status, report_json
+                FROM scan_runs WHERE scan_id = ?
+                """,
+                (scan_id.strip(),),
+            ).fetchone()
+        if row is None:
+            return None
+        return {
+            "scan_id": row["scan_id"],
+            "provider": row["provider"],
+            "scan_date": row["scan_date"],
+            "package": row["package"],
+            "started_at": row["started_at"],
+            "completed_at": row["completed_at"],
+            "status": row["status"],
+            "report": json.loads(row["report_json"]),
+        }
+
     def snapshots_for_event(
         self, provider: str, source_event_id: str, limit: int = 100
     ) -> list[dict[str, Any]]:
