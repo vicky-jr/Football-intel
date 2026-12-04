@@ -193,7 +193,7 @@ def feature_catalogue():
             "cross-provider event candidate matching",
             "historical results with provenance and correction history",
             "decimal odds comparison, implied probabilities and overround",
-            "chronological backtesting and calibration metrics",
+            "chronological backtesting, calibration metrics and paired de-vigged bookmaker market-baseline evaluation",
             "persisted threshold alert rules, cooldowns and alert history",
             "optional Tesseract screenshot OCR and OCR-text bet-slip reconstruction",
             "mode-aware text/image submission intake with source fingerprints and conservative interpretation envelopes",
