@@ -19,3 +19,11 @@ def test_prediction_after_event_start_is_rejected():
 def test_probabilities_must_sum_to_one():
  row=rows()[0];row["probabilities"]={"H":.6,"D":.1,"A":.1}
  with pytest.raises(ValueError,match="sum to 1"):evaluate_forecasts([row],class_order=["H","D","A"])
+
+
+@pytest.mark.parametrize("bad_value", [float("nan"), float("inf"), True, "0.6"])
+def test_non_finite_or_non_numeric_probabilities_are_rejected(bad_value):
+ row=rows()[0]
+ row["probabilities"]["H"]=bad_value
+ with pytest.raises(ValueError,match="finite numeric"):
+  evaluate_forecasts([row],class_order=["H","D","A"])
