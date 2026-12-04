@@ -351,3 +351,42 @@ def test_verified_result_requires_source_host_mapping(monkeypatch, tmp_path):
     )
     assert response.status_code == 503
     assert response.json()["detail"] == "verified_result_source_hosts_not_configured"
+
+
+def test_authenticated_owner_identity_overrides_caller_supplied_owner(monkeypatch):
+    from types import SimpleNamespace
+    monkeypatch.setattr(features, "AUTH_REQUIRED", True)
+    request = SimpleNamespace(state=SimpleNamespace(
+        user={"user_id": "session-account-A"}
+    ))
+    assert features._owner_from_request(
+        request, "attacker-selected-account-B"
+    ) == "session-account-A"
+
+
+def test_production_owner_resolution_fails_closed_without_session(monkeypatch):
+    from types import SimpleNamespace
+    from fastapi import HTTPException
+    monkeypatch.setattr(features, "AUTH_REQUIRED", True)
+    request = SimpleNamespace(state=SimpleNamespace())
+    try:
+        features._owner_from_request(request, "caller-supplied-account")
+    except HTTPException as exc:
+        assert exc.status_code == 401
+        assert exc.detail == "authentication_required"
+    else:
+        raise AssertionError("production owner resolution must require a session")
+
+
+def test_development_owner_resolution_requires_explicit_owner(monkeypatch):
+    from types import SimpleNamespace
+    from fastapi import HTTPException
+    monkeypatch.setattr(features, "AUTH_REQUIRED", False)
+    request = SimpleNamespace(state=SimpleNamespace())
+    try:
+        features._owner_from_request(request, None)
+    except HTTPException as exc:
+        assert exc.status_code == 422
+        assert exc.detail == "owner_id is required in local development mode"
+    else:
+        raise AssertionError("development owner resolution must not invent an owner")
