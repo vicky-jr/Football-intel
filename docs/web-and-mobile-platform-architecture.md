@@ -51,6 +51,7 @@ Adopt a workspace tool (for example pnpm workspaces) when the first client is in
 ## Delivery sequence
 
 ### Stage A — API readiness
+- [x] Publish the initial versioned, secret-free `/api/v1/client/bootstrap` capability contract for web/mobile clients.
 - Stabilise versioned API routes and publish the OpenAPI contract.
 - Add authentication, user identity, RBAC, tenant isolation and audit events.
 - Add pagination, filtering, consistent error envelopes and rate limits.
