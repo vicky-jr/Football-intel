@@ -176,3 +176,31 @@ def test_stored_snapshot_quality_prefers_exact_scan_lookup():
     result = stored_snapshot_quality(Store(), {"scan_id": "older-scan"}, "event-1")
     assert result["status"] == "pass"
     assert result["safe_for_downstream_processing"] is True
+
+
+@pytest.mark.parametrize(
+    ("target", "field", "value", "finding"),
+    [
+        ("event", "source_event_id", ["event-1"], "event_id_invalid"),
+        ("event", "sport", 42, "sport_invalid"),
+        ("event", "name", True, "event_name_invalid"),
+        ("market", "source_market_id", {"id": "m1"}, "market_id_invalid"),
+        ("market", "name", ["Match winner"], "market_name_invalid"),
+        ("selection", "source_selection_id", 7, "selection_id_invalid"),
+        ("selection", "name", False, "selection_name_invalid"),
+    ],
+)
+def test_identity_and_label_fields_reject_non_string_values(target, field, value, finding):
+    event = valid_event()
+    markets = valid_markets()
+    if target == "event":
+        event[field] = value
+    elif target == "market":
+        markets[0][field] = value
+    else:
+        markets[0]["selections"][0][field] = value
+
+    result = audit_market_batch(provider_id="p", event=event, markets=markets)
+    assert result["status"] == "fail"
+    assert result["safe_for_downstream_processing"] is False
+    assert finding in {item["code"] for item in result["findings"]}
