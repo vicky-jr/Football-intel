@@ -1383,3 +1383,22 @@ def add_analyst_watchlist_item(project_id: str, payload: dict[str, Any], request
 def list_analyst_watchlist(project_id: str, request: Request):
     _assert_project_access(request, project_id)
     return {"items": workspace_store.list_watchlist(project_id)}
+
+
+from app.services.event_analysis import build_event_analysis_report
+
+
+@router.post("/analysis/event-report")
+def event_analysis_report(payload: dict[str, Any]):
+    """Combine point-in-time context coverage with optional evidence-gated value review."""
+    try:
+        return build_event_analysis_report(
+            sport=payload["sport"],
+            as_of=payload["as_of"],
+            event_start=payload["event_start"],
+            observations=payload.get("observations", []),
+            market_assessment=payload.get("market_assessment"),
+            additional_domains=payload.get("additional_domains", []),
+        )
+    except (KeyError, TypeError, ValueError) as exc:
+        raise _bad_request(ValueError(str(exc))) from exc
