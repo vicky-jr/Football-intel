@@ -96,11 +96,13 @@ def test_outcome_correction_appends_history_and_replaces_effective_outcome(tmp_p
         forecast_id="forecast-1", outcome="home",
         observed_at="2026-12-01T20:00:00Z", source_name="league-feed",
         verified=True, source_url="https://example.org/result",
+        verification_note="Confirmed against the league official match report.",
     )
     correction = store.record_outcome(
         forecast_id="forecast-1", outcome="draw",
         observed_at="2026-12-02T09:00:00Z", source_name="official-correction",
-        verified=True, supersedes_outcome_id=first["outcome_id"],
+        verified=True, verification_note="Correction confirmed against the official disciplinary update.",
+        supersedes_outcome_id=first["outcome_id"],
         correction_reason="Official result amended after review",
     )
     result = store.get_forecast("forecast-1")
@@ -170,7 +172,7 @@ def test_evaluation_view_includes_only_verified_non_disputed_outcomes(tmp_path):
     store.record_outcome(
         forecast_id="forecast-1", outcome="home",
         observed_at="2026-12-01T20:00:00Z", source_name="official",
-        verified=True,
+        verified=True, verification_note="Confirmed against the official competition result page.",
     )
     assert len(store.list_evaluable_forecasts()) == 1
     assert store.list_evaluable_forecasts()[0]["outcome_verified"] is True
@@ -257,3 +259,29 @@ def test_prediction_ledger_listing_supports_stable_offset_pagination(tmp_path):
     assert [item["forecast_id"] for item in second_page] == ["forecast-0"]
     with pytest.raises(ValueError, match="offset"):
         store.list_forecasts(offset=-1)
+
+
+def test_verified_outcome_persists_verification_note_and_hashes_it(tmp_path):
+    store = ledger(tmp_path)
+    record(store)
+    note = "Confirmed against the official competition result page."
+    outcome = store.record_outcome(
+        forecast_id="forecast-1", outcome="home",
+        observed_at="2026-12-01T20:00:00Z", source_name="official",
+        source_url="https://example.org/result", verified=True,
+        verification_note=note,
+    )
+    assert outcome["verification_note"] == note
+    assert outcome["payload_sha256"]
+    assert store.get_forecast("forecast-1")["effective_outcome"]["verification_note"] == note
+
+
+def test_verified_outcome_requires_persistable_verification_note(tmp_path):
+    store = ledger(tmp_path)
+    record(store)
+    with pytest.raises(ValueError, match="verification_note"):
+        store.record_outcome(
+            forecast_id="forecast-1", outcome="home",
+            observed_at="2026-12-01T20:00:00Z", source_name="official",
+            verified=True, source_url="https://example.org/result",
+        )
