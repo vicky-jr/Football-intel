@@ -105,6 +105,7 @@ def test_account_ledger_evaluation_scores_only_verified_outcomes(monkeypatch, tm
     monkeypatch.setattr(features, "DB_PATH", str(tmp_path / "app.sqlite3"))
     monkeypatch.setenv("FOOTBALL_INTEL_MODEL_REGISTRY_TOKEN", "test-operator-secret")
     monkeypatch.setenv("FOOTBALL_INTEL_VERIFIED_RESULT_SOURCES", "official-result-review")
+    monkeypatch.setenv("FOOTBALL_INTEL_VERIFIED_RESULT_SOURCE_HOSTS", '{"official-result-review":["results.example.org"]}')
     for forecast_id, event_id, predicted_at in [
         ("forecast-A", "event-A", "2026-12-01T10:00:00Z"),
         ("forecast-B", "event-B", "2026-12-02T10:00:00Z"),
