@@ -11,6 +11,11 @@ from datetime import datetime
 from typing import Any
 
 
+def _nonempty_text(value: Any) -> bool:
+    """Accept identifiers and labels only as non-empty strings."""
+    return isinstance(value, str) and bool(value.strip())
+
+
 def _aware_iso(value: Any) -> bool:
     if not isinstance(value, str) or not value.strip():
         return False
@@ -50,15 +55,19 @@ def audit_market_batch(
             "message": message,
         })
 
-    if not str(event.get("source_event_id") or "").strip():
-        add("event_id_missing", "error", "event.source_event_id",
-            "Provider-native event ID is missing.")
-    if not str(event.get("sport") or "").strip():
-        add("sport_missing", "error", "event.sport",
-            "Sport is missing; sport-specific interpretation is unsafe.")
-    if not str(event.get("name") or "").strip():
-        add("event_name_missing", "warning", "event.name",
-            "Event display name is missing.")
+    for field, missing_code, invalid_code, severity, message in (
+        ("source_event_id", "event_id_missing", "event_id_invalid", "error",
+         "Provider-native event ID must be a non-empty string."),
+        ("sport", "sport_missing", "sport_invalid", "error",
+         "Sport must be a non-empty string; sport-specific interpretation is unsafe."),
+        ("name", "event_name_missing", "event_name_invalid", "warning",
+         "Event display name must be a non-empty string."),
+    ):
+        value = event.get(field)
+        if value is None or value == "":
+            add(missing_code, severity, f"event.{field}", message)
+        elif not _nonempty_text(value):
+            add(invalid_code, "error", f"event.{field}", message)
     if event.get("start_time") is None:
         add("event_start_missing", "warning", "event.start_time",
             "Event start time is missing.")
@@ -77,14 +86,21 @@ def audit_market_batch(
             add("market_not_object", "error", path, "Market entry must be an object.")
             continue
 
-        market_id = str(market.get("source_market_id") or "").strip()
-        if not market_id:
+        market_id = market.get("source_market_id")
+        if market_id is None or market_id == "":
             add("market_id_missing", "warning", f"{path}.source_market_id",
                 "Provider-native market ID is missing.")
+        elif not _nonempty_text(market_id):
+            add("market_id_invalid", "error", f"{path}.source_market_id",
+                "Provider-native market ID must be a non-empty string.")
 
-        if not str(market.get("name") or "").strip():
+        market_name = market.get("name")
+        if market_name is None or market_name == "":
             add("market_name_missing", "error", f"{path}.name",
                 "Market name is missing.")
+        elif not _nonempty_text(market_name):
+            add("market_name_invalid", "error", f"{path}.name",
+                "Market name must be a non-empty string.")
         selections = market.get("selections")
         if not isinstance(selections, list):
             add("selections_invalid", "error", f"{path}.selections",
@@ -102,16 +118,24 @@ def audit_market_batch(
                 add("selection_not_object", "error", spath,
                     "Selection entry must be an object.")
                 continue
-            selection_id = str(selection.get("source_selection_id") or "").strip()
-            if not selection_id:
+            selection_id = selection.get("source_selection_id")
+            if selection_id is None or selection_id == "":
                 add("selection_id_missing", "warning",
                     f"{spath}.source_selection_id",
                     "Provider-native selection ID is missing.")
+            elif not _nonempty_text(selection_id):
+                add("selection_id_invalid", "error",
+                    f"{spath}.source_selection_id",
+                    "Provider-native selection ID must be a non-empty string.")
             else:
-                selection_ids.append(selection_id)
-            if not str(selection.get("name") or "").strip():
+                selection_ids.append(selection_id.strip())
+            selection_name = selection.get("name")
+            if selection_name is None or selection_name == "":
                 add("selection_name_missing", "error", f"{spath}.name",
                     "Selection name is missing.")
+            elif not _nonempty_text(selection_name):
+                add("selection_name_invalid", "error", f"{spath}.name",
+                    "Selection name must be a non-empty string.")
             odds = selection.get("odds_decimal")
             if odds is None:
                 add("odds_missing", "warning", f"{spath}.odds_decimal",
