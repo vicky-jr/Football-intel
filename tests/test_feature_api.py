@@ -417,3 +417,19 @@ def test_multi_leg_selection_confirmation_api_is_all_or_nothing(monkeypatch):
 def test_multi_leg_selection_confirmation_api_rejects_empty_slip():
   response = client.post("/api/v1/bet-slips/fixtures/confirm-selections", json={"selections": []})
   assert response.status_code == 422
+
+
+def test_public_client_bootstrap_is_versioned_secret_free_and_honest_about_readiness(monkeypatch):
+    monkeypatch.setenv("SPORTRADAR_ODDS_API_KEY", "never-return-this-secret")
+    response = client.get("/api/v1/client/bootstrap")
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["contract_version"] == "1.0"
+    assert payload["client_readiness"]["authentication"] == "not_implemented"
+    assert payload["client_readiness"]["web_application"] == "not_implemented"
+    assert payload["client_readiness"]["android_application"] == "not_implemented"
+    assert payload["client_readiness"]["ios_application"] == "not_implemented"
+    assert payload["integrations"]["sportradar_prematch"]["credentials_configured"] is True
+    assert payload["integrations"]["sportradar_prematch"]["live_access_verified"] is False
+    assert "never-return-this-secret" not in response.text
+    assert payload["backend"]["market_taxonomy"]["definitions"]
