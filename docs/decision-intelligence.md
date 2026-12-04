@@ -94,9 +94,24 @@ Use only authorised APIs, licensed feeds, public information and collection meth
 1. Finish reliable provider-neutral ingestion and timestamped storage.
 2. Add evidence/source provenance and coverage snapshots.
 3. Add canonical market and selection matching with settlement rules.
-4. Add model registry, prediction records and evaluation reports.
+4. Add model registry, prediction records and evaluation reports, including paired comparisons against contemporaneous de-vigged bookmaker baselines.
 5. Implement a deterministic decision pipeline before adding complex autonomous agents.
 6. Add AI research/contrarian agents with evidence-grounded outputs.
 7. Add sports market decisioning and combination optimisation.
 8. Add the separate proprietary-game catalogue and game-specific pilot research.
 9. Expand providers, sports, game families and model library as verified data access and measurable performance justify.
+
+
+## Implemented benchmark: bookmaker market baseline
+
+The model evaluation service includes a paired comparison against the contemporaneous bookmaker price snapshot when a complete set of decimal odds is available for every outcome. It converts odds to implied probabilities and proportionally normalises them to remove the overround, then evaluates the model and market baseline on exactly the same verified event/market observations using multiclass Brier score, log loss and expected calibration error.
+
+The comparison is deliberately conservative:
+- only independently verified outcomes are admitted;
+- odds must cover every declared outcome and be finite decimal prices greater than 1;
+- forecasts must be strictly before event start;
+- incomplete or invalid price records are counted and excluded;
+- a minimum paired sample is required before the result is labelled compared;
+- negative metric deltas favour the model, but the comparison is descriptive and is not a significance test or profitability claim.
+
+The endpoint is `POST /api/v1/models/market-baseline` and is protected by the model-registry operator token. The proportional de-vig method is a baseline choice, not a uniquely correct way to allocate bookmaker margin. Capture time, bookmaker identity, price availability and execution conditions must be retained and audited separately before using the result for model promotion.
