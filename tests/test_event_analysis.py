@@ -15,8 +15,8 @@ def complete_observations():
     return [{
         "factor_id": domain + "-checked",
         "domain": domain,
-        "status": "unavailable",
-        "reason": "No reliable source available during this review",
+        "status": "verified",
+        "source_id": "test-source:" + domain,
         "observed_at": "2026-12-02T09:00:00Z",
         "retrieved_at": "2026-12-02T09:30:00Z",
     } for domain in domains]
