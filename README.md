@@ -231,3 +231,12 @@ search, region filters and verification summaries. Trusted internal mutations no
 write append-only, hash-chained audit events for operator and source-identity review
 decisions; public write and audit-read routes remain disabled until authentication
 and role-based access control exist. See [the persistent directory design](docs/global-bookmaker-directory.md).
+
+
+## Web and mobile product delivery
+
+The target delivery model is one shared FastAPI backend with a responsive web application
+and dedicated Android/iOS applications. The platform architecture, client boundaries,
+security requirements and staged delivery plan are documented in
+[the web and mobile platform architecture](docs/web-and-mobile-platform-architecture.md).
+The web and native clients are planned; they are not yet implemented.
