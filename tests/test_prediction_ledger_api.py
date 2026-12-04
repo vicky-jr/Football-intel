@@ -74,6 +74,7 @@ def test_operator_can_append_verified_outcome_for_one_owner(monkeypatch, tmp_pat
     monkeypatch.setattr(features, "DB_PATH", str(tmp_path / "app.sqlite3"))
     monkeypatch.setenv("FOOTBALL_INTEL_MODEL_REGISTRY_TOKEN", "test-operator-secret")
     monkeypatch.setenv("FOOTBALL_INTEL_VERIFIED_RESULT_SOURCES", "official-result-review")
+    monkeypatch.setenv("FOOTBALL_INTEL_VERIFIED_RESULT_SOURCE_HOSTS", '{"official-result-review":["results.example.org"]}')
     created = client.post("/api/v1/models/predictions", json={
         **forecast_payload(), "owner_id": "account-A", "forecast_id": "forecast-A"
     })
@@ -303,3 +304,49 @@ def test_verified_outcome_rejects_unapproved_source_and_missing_provenance(monke
               "source_url": "http://results.example.org/match/123"},
     )
     assert missing_note.status_code == 422
+
+ 
+def test_verified_result_rejects_source_url_host_mismatch(monkeypatch, tmp_path):
+    monkeypatch.setattr(features, "DB_PATH", str(tmp_path / "app.sqlite3"))
+    monkeypatch.setenv("FOOTBALL_INTEL_MODEL_REGISTRY_TOKEN", "test-operator-secret")
+    monkeypatch.setenv("FOOTBALL_INTEL_VERIFIED_RESULT_SOURCES", "official-result-review")
+    monkeypatch.setenv("FOOTBALL_INTEL_VERIFIED_RESULT_SOURCE_HOSTS", '{"official-result-review":["results.example.org"]}')
+    client.post("/api/v1/models/predictions", json={
+        **forecast_payload(), "owner_id": "account-A", "forecast_id": "forecast-A"
+    })
+    response = client.post(
+        "/api/v1/models/predictions/forecast-A/verified-outcomes",
+        params={"owner_id": "account-A"},
+        headers={"X-Model-Registry-Token": "test-operator-secret"},
+        json={
+            "outcome": "home", "observed_at": "2026-12-01T20:00:00Z",
+            "source_name": "official-result-review",
+            "source_url": "https://attacker.example.org/fake-result",
+            "verification_note": "Checked the final score against the competition's official match report.",
+        },
+    )
+    assert response.status_code == 400
+    assert "host is not approved" in response.text
+
+
+def test_verified_result_requires_source_host_mapping(monkeypatch, tmp_path):
+    monkeypatch.setattr(features, "DB_PATH", str(tmp_path / "app.sqlite3"))
+    monkeypatch.setenv("FOOTBALL_INTEL_MODEL_REGISTRY_TOKEN", "test-operator-secret")
+    monkeypatch.setenv("FOOTBALL_INTEL_VERIFIED_RESULT_SOURCES", "official-result-review")
+    monkeypatch.delenv("FOOTBALL_INTEL_VERIFIED_RESULT_SOURCE_HOSTS", raising=False)
+    client.post("/api/v1/models/predictions", json={
+        **forecast_payload(), "owner_id": "account-A", "forecast_id": "forecast-A"
+    })
+    response = client.post(
+        "/api/v1/models/predictions/forecast-A/verified-outcomes",
+        params={"owner_id": "account-A"},
+        headers={"X-Model-Registry-Token": "test-operator-secret"},
+        json={
+            "outcome": "home", "observed_at": "2026-12-01T20:00:00Z",
+            "source_name": "official-result-review",
+            "source_url": "https://results.example.org/match/123",
+            "verification_note": "Checked the final score against the competition's official match report.",
+        },
+    )
+    assert response.status_code == 503
+    assert response.json()["detail"] == "verified_result_source_hosts_not_configured"
