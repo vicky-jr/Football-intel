@@ -89,6 +89,7 @@ class TemporalModelRegistry:
                     event_start TEXT,
                     features_json TEXT NOT NULL,
                     source_observations_json TEXT NOT NULL,
+                    feature_lineage_json TEXT NOT NULL DEFAULT '{}',
                     content_sha256 TEXT NOT NULL,
                     created_at TEXT NOT NULL
                 );
@@ -127,6 +128,11 @@ class TemporalModelRegistry:
                 BEFORE DELETE ON model_versions
                 BEGIN SELECT RAISE(ABORT, 'model versions are immutable'); END;
             """)
+            # Safe additive migration for databases created before feature-level
+            # source lineage was stored. Existing snapshots remain immutable.
+            columns = {row["name"] for row in db.execute("PRAGMA table_info(feature_snapshots)")}
+            if "feature_lineage_json" not in columns:
+                db.execute("ALTER TABLE feature_snapshots ADD COLUMN feature_lineage_json TEXT NOT NULL DEFAULT '{}'" )
 
     @staticmethod
     def _digest(value: str) -> str:
@@ -149,6 +155,12 @@ class TemporalModelRegistry:
         features = payload.get("features")
         if not isinstance(features, dict) or not features:
             raise ValueError("features must be a non-empty object")
+        feature_lineage = payload.get("feature_lineage", {})
+        if not isinstance(feature_lineage, dict):
+            raise ValueError("feature_lineage must be an object mapping feature names to source IDs")
+        unknown_features = sorted(set(feature_lineage) - set(features))
+        if unknown_features:
+            raise ValueError("feature_lineage references unknown features: " + ", ".join(map(str, unknown_features)))
         sources = payload.get("source_observations", [])
         if not isinstance(sources, list):
             raise ValueError("source_observations must be a list")
@@ -168,8 +180,24 @@ class TemporalModelRegistry:
                 "source_version": str(source.get("source_version") or ""),
             })
 
+        known_source_ids = {source["source_id"] for source in normalised_sources}
+        normalised_lineage: dict[str, list[str]] = {}
+        for feature_name, source_ids in feature_lineage.items():
+            name = _required_text(feature_name, "feature_lineage feature name")
+            if not isinstance(source_ids, list) or not source_ids:
+                raise ValueError(f"feature_lineage[{name!r}] must be a non-empty list of source IDs")
+            refs = [_required_text(source_id, f"feature_lineage[{name!r}] source ID") for source_id in source_ids]
+            if len(refs) != len(set(refs)):
+                raise ValueError(f"feature_lineage[{name!r}] contains duplicate source IDs")
+            unknown_sources = sorted(set(refs) - known_source_ids)
+            if unknown_sources:
+                raise ValueError(f"feature_lineage[{name!r}] references unknown source IDs: " + ", ".join(unknown_sources))
+            normalised_lineage[name] = sorted(refs)
+
+        unlinked_features = sorted(set(features) - set(normalised_lineage))
         features_json = _json(features, "features")
         sources_json = _json(normalised_sources, "source_observations")
+        lineage_json = _json(normalised_lineage, "feature_lineage")
         canonical = _json({
             "snapshot_id": snapshot_id,
             "entity_type": entity_type,
@@ -180,6 +208,7 @@ class TemporalModelRegistry:
             "event_start": event_start,
             "features": json.loads(features_json),
             "source_observations": normalised_sources,
+            "feature_lineage": normalised_lineage,
         }, "snapshot")
         digest = self._digest(canonical)
         created_at = datetime.now(timezone.utc).isoformat()
@@ -197,11 +226,11 @@ class TemporalModelRegistry:
                 INSERT INTO feature_snapshots (
                     snapshot_id, entity_type, entity_id, feature_set, schema_version,
                     as_of, event_start, features_json, source_observations_json,
-                    content_sha256, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    feature_lineage_json, content_sha256, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """, (
                 snapshot_id, entity_type, entity_id, feature_set, schema_version,
-                as_of, event_start, features_json, sources_json, digest, created_at,
+                as_of, event_start, features_json, sources_json, lineage_json, digest, created_at,
             ))
         return self.get_feature_snapshot(snapshot_id)
 
@@ -223,6 +252,9 @@ class TemporalModelRegistry:
             "event_start": row["event_start"],
             "features": json.loads(row["features_json"]),
             "source_observations": json.loads(row["source_observations_json"]),
+            "feature_lineage": json.loads(row["feature_lineage_json"]),
+            "unlinked_features": sorted(set(json.loads(row["features_json"])) - set(json.loads(row["feature_lineage_json"]))),
+            "lineage_status": "complete" if set(json.loads(row["features_json"])) == set(json.loads(row["feature_lineage_json"])) else "incomplete",
             "content_sha256": row["content_sha256"],
             "created_at": row["created_at"],
             "immutable": True,
