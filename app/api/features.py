@@ -213,6 +213,7 @@ def feature_catalogue():
             "opt-in AI research council with local Ollama, free-only OpenRouter, operator-confirmed Gemini free tier, and manually supplied external reviews",
             "observable bookmaker behaviour summaries",
             "evidence confidence and abstention gate",
+            "unified event analysis report combining point-in-time factor coverage and evidence-gated market value review",
             "deterministic provider market-batch structural quality audit integrated into ingestion scan history",
             "analyst projects, notes and watchlists",
         ],
