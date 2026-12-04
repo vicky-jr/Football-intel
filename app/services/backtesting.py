@@ -1,7 +1,7 @@
 """Chronological, leakage-aware probabilistic forecast evaluation."""
 from __future__ import annotations
 from datetime import datetime,timezone
-from math import log
+from math import isfinite, log
 from typing import Any
 
 def _parse_time(value:str)->datetime:
@@ -31,7 +31,12 @@ def evaluate_forecasts(forecasts:list[dict[str,Any]],*,class_order:list[str],cal
             raise ValueError("forecast timestamp occurs after event start (temporal leakage)")
         probs=row.get("probabilities") or {}
         if set(probs)!=set(class_order):raise ValueError("every forecast must provide exactly the declared classes")
-        vals=[float(probs[c]) for c in class_order]
+        raw_vals=[probs[c] for c in class_order]
+        if any(isinstance(p, bool) or not isinstance(p, (int, float)) for p in raw_vals):
+            raise ValueError("probabilities must be finite numeric values")
+        vals=[float(p) for p in raw_vals]
+        if any(not isfinite(p) for p in vals):
+            raise ValueError("probabilities must be finite numeric values")
         if any(p<0 or p>1 for p in vals):raise ValueError("probabilities must be between 0 and 1")
         if abs(sum(vals)-1)>1e-6:raise ValueError("class probabilities must sum to 1")
         outcome=row.get("outcome")
