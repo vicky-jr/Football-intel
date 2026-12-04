@@ -221,7 +221,7 @@ def feature_catalogue():
             "analyst projects, notes and watchlists",
         ],
         "integration_gaps": [
-            "enforce a quality-pass gate at every downstream market retrieval and decision endpoint; current ingestion audits persist eligibility metadata but do not yet block every reader",
+            "complete the endpoint-wide quality-gate coverage audit for any new market consumers; persisted quality-pass gates currently protect fixture discovery, selection review, odds-history and stored destination-offer workflows",
             "verified live bookmaker feeds and official result sources",
             "host-installed Tesseract runtime, OCR language tuning and consent workflow",
             "visual fixture understanding, validated AI prediction and selection-improvement execution from user images or notes",
