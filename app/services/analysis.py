@@ -17,9 +17,19 @@ def analyze_fixture(request: AnalysisRequest) -> AnalysisResponse:
     away_xg = max(0.05, min(away_xg, 5.0))
 
     # An 0-8 goal grid is a practical approximation for this baseline.
-    grid = [
+    raw_grid = [
         (h, a, _poisson(home_xg, h) * _poisson(away_xg, a))
         for h in range(9) for a in range(9)
+    ]
+    # The finite 0-8 grid omits tail mass. Renormalise its represented mass so
+    # market probabilities form valid distributions rather than treating the
+    # omitted tail as a real-world zero-probability outcome.
+    represented_mass = sum(probability for _, _, probability in raw_grid)
+    if represented_mass <= 0:
+        raise ValueError("Poisson score grid has no representable probability mass")
+    grid = [
+        (home_goals, away_goals, probability / represented_mass)
+        for home_goals, away_goals, probability in raw_grid
     ]
     home_win = sum(p for h, a, p in grid if h > a)
     draw = sum(p for h, a, p in grid if h == a)
