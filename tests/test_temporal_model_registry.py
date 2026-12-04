@@ -247,3 +247,64 @@ def test_feature_snapshot_rejects_duplicate_source_observation_ids(tmp_path):
     payload["source_observations"].append(dict(payload["source_observations"][0]))
     with pytest.raises(ValueError, match="duplicate source_id"):
         store.create_feature_snapshot(payload)
+
+
+def test_feature_snapshot_eligibility_api_requires_operator_and_fails_closed(monkeypatch, tmp_path):
+    from app.api import features
+
+    monkeypatch.setattr(
+        features, "temporal_model_registry",
+        TemporalModelRegistry(tmp_path / "eligibility-api.sqlite3"),
+    )
+    monkeypatch.setenv("FOOTBALL_INTEL_MODEL_REGISTRY_TOKEN", "eligibility-secret")
+    payload = snapshot_payload()
+    payload["feature_lineage"] = {
+        "home_form_points": ["official-source:lineup-42"],
+        "away_form_points": ["official-source:lineup-42"],
+    }
+    features.temporal_model_registry.create_feature_snapshot(payload)
+
+    denied = client.post(
+        f"/api/v1/models/feature-snapshots/{payload['snapshot_id']}/eligibility",
+        json={
+            "required_schema_version": "1.0.0",
+            "training_started_at": "2026-11-30T00:00:00Z",
+        },
+    )
+    assert denied.status_code == 403
+
+    accepted = client.post(
+        f"/api/v1/models/feature-snapshots/{payload['snapshot_id']}/eligibility",
+        headers={"X-Model-Registry-Token": "eligibility-secret"},
+        json={
+            "required_schema_version": "1.0.0",
+            "training_started_at": "2026-11-30T00:00:00Z",
+        },
+    )
+    assert accepted.status_code == 200
+    assert accepted.json()["eligible_for_training_input"] is True
+    assert accepted.json()["status"] == "eligible"
+
+
+def test_feature_snapshot_eligibility_api_blocks_incomplete_lineage(monkeypatch, tmp_path):
+    from app.api import features
+
+    monkeypatch.setattr(
+        features, "temporal_model_registry",
+        TemporalModelRegistry(tmp_path / "eligibility-blocked-api.sqlite3"),
+    )
+    monkeypatch.setenv("FOOTBALL_INTEL_MODEL_REGISTRY_TOKEN", "eligibility-secret")
+    payload = snapshot_payload()
+    features.temporal_model_registry.create_feature_snapshot(payload)
+
+    response = client.post(
+        f"/api/v1/models/feature-snapshots/{payload['snapshot_id']}/eligibility",
+        headers={"X-Model-Registry-Token": "eligibility-secret"},
+        json={
+            "required_schema_version": "1.0.0",
+            "training_started_at": "2026-11-30T00:00:00Z",
+        },
+    )
+    assert response.status_code == 200
+    assert response.json()["eligible_for_training_input"] is False
+    assert "feature_source_lineage_incomplete" in response.json()["reasons"]
